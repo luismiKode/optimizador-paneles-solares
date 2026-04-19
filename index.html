@@ -1,0 +1,3833 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>Optimizador de Paneles Solares</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="https://unpkg.com/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script src="https://unpkg.com/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 0; background: #0f172a; color: #e2e8f0; height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+  header { padding: 10px 20px; background: #1e293b; border-bottom: 1px solid #334155; }
+  header h1 { margin: 0; font-size: 17px; font-weight: 600; }
+  header .subtitle { font-size: 12px; color: #94a3b8; margin-top: 2px; }
+  main { flex: 1; display: flex; overflow: hidden; }
+  aside.sidebar { width: 320px; background: #1e293b; padding: 14px; overflow-y: auto; border-right: 1px solid #334155; }
+  .canvas-area { flex: 1; position: relative; background: #0a0f1e; overflow: hidden; }
+  .form-group { margin-bottom: 8px; }
+  label { display: block; font-size: 10px; color: #94a3b8; margin-bottom: 3px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600; }
+  input[type=number], input[type=text], select { width: 100%; padding: 6px 8px; background: #0f172a; border: 1px solid #334155; color: #e2e8f0; border-radius: 4px; font-size: 13px; font-family: inherit; }
+  input:focus, select:focus { outline: none; border-color: #3b82f6; }
+  .row { display: flex; gap: 8px; }
+  .row .form-group { flex: 1; }
+  button { padding: 7px 12px; background: #3b82f6; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 13px; font-weight: 500; font-family: inherit; }
+  button:hover { background: #2563eb; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  button.secondary { background: #475569; }
+  button.secondary:hover { background: #64748b; }
+  button.danger { background: #dc2626; }
+  button.danger:hover { background: #b91c1c; }
+  button.success { background: #16a34a; padding: 10px; font-size: 14px; font-weight: 600; }
+  button.success:hover { background: #15803d; }
+  .button-row { display: flex; gap: 6px; margin-top: 6px; }
+  .button-row button { flex: 1; }
+  .section { margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid #334155; }
+  .section:last-child { border-bottom: none; padding-bottom: 0; margin-bottom: 0; }
+  .section-title { font-size: 11px; font-weight: 700; color: #60a5fa; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.8px; }
+  details.section summary { list-style: none; user-select: none; }
+  details.section summary::-webkit-details-marker { display: none; }
+  details.section summary::before { content: '▸ '; color: #60a5fa; }
+  details[open].section summary::before { content: '▾ '; }
+  .results { padding: 10px 12px; background: #0f172a; border-radius: 6px; }
+  .stat { display: flex; justify-content: space-between; padding: 5px 0; font-size: 13px; border-bottom: 1px solid #334155; align-items: center; }
+  .stat:last-child { border-bottom: none; }
+  .stat .value { font-weight: 600; color: #34d399; }
+  .stat.big .value { font-size: 22px; color: #fbbf24; font-weight: 700; }
+  .stat.warn .value { color: #ef4444; }
+  .status { padding: 6px 10px; background: #0f172a; border-radius: 4px; font-size: 12px; color: #94a3b8; margin-bottom: 8px; }
+  .status.drawing { color: #fbbf24; }
+  .status.done { color: #34d399; }
+  .legend { display: flex; gap: 10px; padding: 8px 10px; background: #0f172a; border-radius: 4px; font-size: 11px; color: #94a3b8; flex-wrap: wrap; }
+  .legend-item { display: flex; align-items: center; gap: 5px; }
+  .legend-color { width: 12px; height: 12px; border-radius: 2px; }
+
+  canvas { display: block; }
+  #canvas { position: absolute; top: 0; left: 0; z-index: 2; cursor: default; }
+  canvas.tool-select { cursor: default; }
+  canvas.tool-move { cursor: move; }
+  canvas.tool-rotate { cursor: alias; }
+  canvas.tool-addPanel { cursor: copy; }
+  canvas.tool-draw { cursor: crosshair; }
+  canvas.panning { cursor: grabbing !important; }
+  canvas.dragging-handle { cursor: grabbing !important; }
+
+  /* Overlays */
+  #scaleDisplay { position: absolute; bottom: 12px; left: 12px; background: rgba(15,23,42,0.92); padding: 6px 10px; border-radius: 4px; font-size: 12px; color: #94a3b8; border: 1px solid #334155; z-index: 5; }
+  #mousePos { position: absolute; bottom: 12px; left: 220px; background: rgba(15,23,42,0.92); padding: 6px 10px; border-radius: 4px; font-size: 12px; color: #94a3b8; border: 1px solid #334155; font-variant-numeric: tabular-nums; z-index: 5; }
+  #zoomDisplay { position: absolute; bottom: 12px; right: 12px; background: rgba(15,23,42,0.92); padding: 6px 10px; border-radius: 4px; font-size: 12px; color: #94a3b8; border: 1px solid #334155; font-variant-numeric: tabular-nums; z-index: 5; }
+  #loader { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(15,23,42,0.95); padding: 20px 30px; border-radius: 8px; font-size: 14px; color: #fbbf24; border: 1px solid #334155; display: none; z-index: 101; }
+  #viewControls { position: absolute; bottom: 50px; left: 12px; display: flex; flex-direction: column; gap: 4px; background: rgba(15,23,42,0.9); padding: 6px; border-radius: 6px; border: 1px solid #334155; z-index: 5; }
+  #viewControls button { width: 32px; height: 28px; padding: 0; font-size: 14px; background: #1e293b; }
+  #viewControls button:hover { background: #334155; }
+  #snapHint { position: absolute; top: 70px; left: 12px; background: rgba(251,191,36,0.95); color: #0a0f1e; padding: 4px 10px; border-radius: 4px; font-size: 11px; font-weight: 700; display: none; pointer-events: none; z-index: 5; }
+
+  /* Floating toolbar */
+  #floatingToolbar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); background: rgba(15,23,42,0.95); padding: 6px; border-radius: 8px; border: 1px solid #334155; display: flex; gap: 4px; z-index: 6; box-shadow: 0 4px 12px rgba(0,0,0,0.5); }
+  #floatingToolbar button { width: 38px; height: 36px; padding: 0; font-size: 16px; background: #1e293b; border-radius: 4px; }
+  #floatingToolbar button:hover { background: #334155; }
+  #floatingToolbar button.active { background: #3b82f6; box-shadow: 0 0 0 2px #60a5fa; }
+  #floatingToolbar button.danger { background: #7f1d1d; }
+  #floatingToolbar button.danger:hover { background: #991b1b; }
+  #floatingToolbar .sep { width: 1px; background: #334155; margin: 2px 4px; }
+  #toolHint { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); background: rgba(15,23,42,0.85); padding: 4px 10px; border-radius: 4px; font-size: 11px; color: #94a3b8; z-index: 6; white-space: nowrap; pointer-events: none; }
+
+  /* Compass */
+  #compassWidget { position: absolute; top: 12px; right: 12px; width: 68px; height: 68px; background: rgba(15,23,42,0.9); border-radius: 50%; border: 1px solid #334155; cursor: grab; z-index: 7; box-shadow: 0 2px 8px rgba(0,0,0,0.4); }
+  #compassWidget.dragging { cursor: grabbing; border-color: #fbbf24; }
+
+  /* Modal */
+  #editModal { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: #1e293b; border: 1px solid #3b82f6; border-radius: 8px; padding: 18px; display: none; box-shadow: 0 10px 40px rgba(0,0,0,0.5); min-width: 260px; z-index: 100; }
+  #editModal h3 { margin: 0 0 12px 0; font-size: 14px; color: #60a5fa; }
+  #editModal .buttons { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+  #editModal input { margin-bottom: 8px; }
+  #backdrop { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.3); display: none; z-index: 99; }
+
+  /* Map */
+  #mapContainer { position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 1; display: none; background: #0a0f1e; }
+  #mapContainer.visible { display: block; }
+  .canvas-area.map-mode #canvas { background: transparent !important; }
+  /* Canvas SIEMPRE interactivo: reenviamos pan/zoom al mapa programáticamente desde el canvas */
+  .map-hint { position: absolute; bottom: 80px; left: 50%; transform: translateX(-50%); background: rgba(59,130,246,0.95); color: white; padding: 10px 16px; border-radius: 6px; font-size: 13px; z-index: 3; display: none; font-weight: 500; }
+  .map-hint.visible { display: block; }
+  .leaflet-container { background: #0a0f1e !important; }
+
+  #globalHint { position: absolute; bottom: 100px; left: 50%; transform: translateX(-50%); background: rgba(16,185,129,0.95); color: white; padding: 6px 14px; border-radius: 4px; font-size: 12px; font-weight: 600; display: none; z-index: 8; pointer-events: none; }
+  #globalHint.visible { display: block; }
+
+  /* Memoria técnica */
+  details.mem-sub { margin-bottom: 6px; background: #0f172a; border-radius: 4px; padding: 4px 8px; }
+  details.mem-sub summary { font-size: 11px; color: #cbd5e1; cursor: pointer; padding: 4px 0; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; list-style: none; }
+  details.mem-sub summary::before { content: '▸ '; color: #60a5fa; }
+  details.mem-sub[open] summary::before { content: '▾ '; }
+  details.mem-sub[open] { padding-bottom: 8px; }
+  details.mem-sub .form-group { margin-bottom: 4px; }
+  details.mem-sub label { font-size: 9px; }
+  details.mem-sub input, details.mem-sub select { padding: 4px 6px; font-size: 12px; }
+
+  #memoriaOverlay { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.88); z-index: 200; display: none; flex-direction: column; }
+  #memoriaOverlay.visible { display: flex; }
+  #memoriaOverlayBar { background: #1e293b; padding: 8px 14px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #334155; }
+  #memoriaOverlayBar button { padding: 6px 12px; font-size: 13px; }
+  #memoriaOverlayBar .title { flex: 1; text-align: center; color: #fbbf24; font-weight: 600; font-size: 14px; }
+  #previewContainer { flex: 1; overflow: auto; display: flex; align-items: center; justify-content: center; padding: 18px; background: #475569; }
+  #previewContainer img, #previewContainer svg { max-width: 100%; max-height: 100%; background: #fff; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+  #previewContainer .loading { color: #e2e8f0; font-size: 14px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>⚡ Optimizador de Paneles Solares</h1>
+  <div class="subtitle">Dibuja cubiertas sobre el mapa y coloca paneles. Edición tipo CAD · atajos: V M R P Del A</div>
+</header>
+
+<main>
+  <aside class="sidebar">
+
+    <!-- MAPA -->
+    <div class="section">
+      <div class="section-title">🛰️ Mapa</div>
+      <div class="form-group">
+        <label>Dirección o lat, lon</label>
+        <input type="text" id="addressInput" placeholder="Ej: Calle Mayor 1, Madrid">
+      </div>
+      <div class="button-row">
+        <button id="btnSearch">Buscar</button>
+        <button id="btnRemoveMap" class="danger">Quitar</button>
+      </div>
+      <!-- Botones Fijar/Editar eliminados: el mapa siempre está interactivo -->
+      <button id="btnLockMap" style="display:none;"></button>
+      <button id="btnUnlockMap" style="display:none;"></button>
+      <div id="mapUnlockRow" style="display:none;"></div>
+      <div id="mapStatus" style="font-size: 11px; color: #94a3b8; margin-top: 6px;">Sin mapa · usa la cuadrícula</div>
+    </div>
+
+    <!-- PANEL -->
+    <div class="section">
+      <div class="section-title">Panel</div>
+      <div class="row">
+        <div class="form-group">
+          <label>Largo (m)</label>
+          <input type="number" id="panelW" value="1.72" step="0.01">
+        </div>
+        <div class="form-group">
+          <label>Ancho (m)</label>
+          <input type="number" id="panelH" value="1.13" step="0.01">
+        </div>
+      </div>
+      <div class="row">
+        <div class="form-group">
+          <label>Potencia (W)</label>
+          <input type="number" id="panelPower" value="450" step="10">
+        </div>
+        <div class="form-group">
+          <label>Separación (m)</label>
+          <input type="number" id="gap" value="0.02" step="0.01">
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Margen al borde (m)</label>
+        <input type="number" id="edgeMargin" value="0.3" step="0.1">
+      </div>
+    </div>
+
+    <!-- DIBUJO -->
+    <div class="section">
+      <div class="section-title">Dibujo</div>
+      <div class="status" id="status">Sin cubiertas</div>
+      <button id="btnNewRoof" class="success" style="width:100%; margin-bottom: 8px;">➕ Nueva cubierta</button>
+      <div class="button-row">
+        <button id="btnCloseRoof" disabled>Cerrar</button>
+        <button id="btnUndo" class="secondary">Deshacer</button>
+        <button id="btnClear" class="danger">Limpiar</button>
+      </div>
+      <button id="btnResetAll" class="danger" style="width:100%; margin-top: 6px; font-size:11px;">🔄 Reset total (cache + estado)</button>
+      <div class="form-group" style="margin-top: 10px;">
+        <label>Estrategia</label>
+        <select id="optMode">
+          <option value="south" selected>Priorizar orientación sur</option>
+          <option value="max">Máximo paneles</option>
+        </select>
+      </div>
+      <button id="btnOptimize" class="success" style="width:100%;">⚡ Calcular óptimo</button>
+    </div>
+
+    <!-- RESULTADOS -->
+    <div class="section" id="resultsSection" style="display:none;">
+      <div class="section-title">Resultados</div>
+      <div class="results">
+        <div class="stat big"><span>Paneles válidos</span><span class="value" id="panelCountValid">0</span></div>
+        <div class="stat warn" id="invalidRow" style="display:none;"><span>⚠️ Inválidos</span><span class="value" id="panelCountInvalid">0</span></div>
+        <div class="stat"><span>Potencia</span><span class="value" id="power">0 kWp</span></div>
+        <div class="stat"><span>Área cubierta</span><span class="value" id="roofArea">0 m²</span></div>
+        <div class="stat"><span>Aprovechamiento</span><span class="value" id="usage">0%</span></div>
+      </div>
+      <div id="selectionInfo" style="margin-top: 8px; font-size: 11px; color: #94a3b8;">Nada seleccionado</div>
+    </div>
+
+    <!-- AVANZADO -->
+    <details class="section">
+      <summary class="section-title" style="display: list-item;">Avanzado</summary>
+      <div style="margin-top: 10px;">
+        <div class="row">
+          <div class="form-group">
+            <label>Escala (m/px)</label>
+            <input type="number" id="scale" value="0.025" step="0.005" min="0.001">
+          </div>
+          <div class="form-group">
+            <label>Cuadrícula (m)</label>
+            <input type="number" id="gridSize" value="1" step="0.5" min="0.1">
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Umbral snap (°)</label>
+          <input type="number" id="snapThreshold" value="7" step="1" min="0" max="45">
+        </div>
+        <div class="row">
+          <div class="form-group">
+            <label>Norte (° horario)</label>
+            <input type="number" id="northAngle" value="0" step="1">
+          </div>
+          <div class="form-group">
+            <label>Tolerancia sur ±°</label>
+            <input type="number" id="southTolerance" value="15" step="5" min="0" max="45">
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <!-- MEMORIA TÉCNICA -->
+    <div class="section">
+      <div class="section-title">📋 Memoria técnica</div>
+
+      <details class="mem-sub" open>
+        <summary>Proyecto</summary>
+        <div class="form-group"><label>Título</label><input type="text" id="mem_titulo" placeholder="Instalación FV autoconsumo vivienda"></div>
+        <div class="row">
+          <div class="form-group"><label>Fecha</label><input type="date" id="mem_fecha"></div>
+          <div class="form-group"><label>Plano nº inicial</label><input type="text" id="mem_nPlano" value="1"></div>
+        </div>
+      </details>
+
+      <details class="mem-sub">
+        <summary>Promotor</summary>
+        <div class="form-group"><label>Nombre</label><input type="text" id="mem_promoNombre"></div>
+        <div class="row">
+          <div class="form-group"><label>DNI/NIF</label><input type="text" id="mem_promoDni"></div>
+          <div class="form-group"><label>Tel</label><input type="text" id="mem_promoTel"></div>
+        </div>
+        <div class="form-group"><label>Email</label><input type="text" id="mem_promoEmail"></div>
+        <div class="form-group"><label>Dirección</label><input type="text" id="mem_promoDir"></div>
+        <div class="row">
+          <div class="form-group"><label>CP</label><input type="text" id="mem_promoCP"></div>
+          <div class="form-group"><label>Municipio</label><input type="text" id="mem_promoMuni"></div>
+          <div class="form-group"><label>Provincia</label><input type="text" id="mem_promoProv"></div>
+        </div>
+      </details>
+
+      <details class="mem-sub">
+        <summary>Obra</summary>
+        <div class="form-group"><label>Dirección de la obra</label><input type="text" id="mem_obraDir"></div>
+        <div class="form-group"><label>Referencia catastral</label><input type="text" id="mem_obraRefCat" placeholder="20 caracteres"></div>
+        <div class="row">
+          <div class="form-group"><label>Municipio</label><input type="text" id="mem_obraMuni"></div>
+          <div class="form-group"><label>Provincia</label><input type="text" id="mem_obraProv"></div>
+        </div>
+      </details>
+
+      <details class="mem-sub">
+        <summary>Instalador y técnico</summary>
+        <div class="form-group"><label>Empresa instaladora</label><input type="text" id="mem_instalEmpresa"></div>
+        <div class="row">
+          <div class="form-group"><label>Nº IBTE</label><input type="text" id="mem_instalIBTE"></div>
+          <div class="form-group"><label>Categoría</label>
+            <select id="mem_instalCat"><option>Básica</option><option>Especialista</option></select>
+          </div>
+        </div>
+        <div class="form-group"><label>Técnico (si aplica)</label><input type="text" id="mem_instalTec"></div>
+        <div class="row">
+          <div class="form-group"><label>Titulación</label><input type="text" id="mem_instalTit"></div>
+          <div class="form-group"><label>Nº colegiado</label><input type="text" id="mem_instalCol"></div>
+        </div>
+      </details>
+
+      <details class="mem-sub">
+        <summary>Instalación eléctrica</summary>
+        <div class="row">
+          <div class="form-group"><label>Nº módulos</label><input type="number" id="mem_insN" value="0"></div>
+          <div class="form-group"><label>W por módulo</label><input type="number" id="mem_insPMod" value="450"></div>
+        </div>
+        <div class="form-group"><label>Modelo módulo</label><input type="text" id="mem_insModMod" placeholder="Ej: Jinko 450W N-type"></div>
+        <div class="row">
+          <div class="form-group"><label>Strings</label><input type="number" id="mem_insStrings" value="1" min="1"></div>
+          <div class="form-group"><label>Módulos/string</label><input type="number" id="mem_insModPerStr" value="0"></div>
+        </div>
+        <div class="form-group"><label>Modelo inversor</label><input type="text" id="mem_insInvMod" placeholder="Ej: Huawei SUN2000-5KTL"></div>
+        <div class="row">
+          <div class="form-group"><label>Pn inversor (W)</label><input type="number" id="mem_insInvPn" value="5000"></div>
+          <div class="form-group"><label>Tipo</label>
+            <select id="mem_insInvTipo"><option value="string">String</option><option value="micro">Microinversor</option><option value="hibrido">Híbrido</option></select>
+          </div>
+        </div>
+        <div class="row">
+          <div class="form-group"><label>Fusible DC (A)</label><input type="number" id="mem_insFusDC" value="15"></div>
+          <div class="form-group"><label>Magneto AC (A)</label><input type="number" id="mem_insMagAC" value="25"></div>
+        </div>
+        <div class="form-group"><label>Diferencial (mA)</label><input type="number" id="mem_insDifAC" value="30"></div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0;">
+          <label style="font-size:11px;"><input type="checkbox" id="mem_insSpdDC" checked> SPD DC</label>
+          <label style="font-size:11px;"><input type="checkbox" id="mem_insSpdAC" checked> SPD AC</label>
+          <label style="font-size:11px;"><input type="checkbox" id="mem_insContBi" checked> Cont. bidir.</label>
+          <label style="font-size:11px;"><input type="checkbox" id="mem_insExc" checked> Excedentes</label>
+        </div>
+        <div class="form-group"><label>Modelo contador</label><input type="text" id="mem_insCont"></div>
+      </details>
+
+      <details class="mem-sub">
+        <summary>Cubierta</summary>
+        <div class="row">
+          <div class="form-group"><label>Pendiente (°)</label><input type="number" id="mem_cubPendiente" value="30" min="0" max="60"></div>
+          <div class="form-group"><label>Altura canto (cm)</label><input type="number" id="mem_cubAltura" value="8"></div>
+        </div>
+        <div class="form-group"><label>Material</label>
+          <select id="mem_cubMaterial">
+            <option value="teja">Teja cerámica</option>
+            <option value="chapa">Chapa metálica</option>
+            <option value="pizarra">Pizarra</option>
+            <option value="plana">Cubierta plana</option>
+            <option value="otro">Otro</option>
+          </select>
+        </div>
+      </details>
+
+      <div class="button-row" style="margin-top: 10px;">
+        <button id="btnAutofillMem" class="secondary">🔄 Auto</button>
+        <button id="btnPreviewPlanos" class="secondary">👁 Vista previa</button>
+        <button id="btnExportPDF" class="success">📄 PDF</button>
+      </div>
+    </div>
+
+    <!-- LEYENDA -->
+    <div class="section">
+      <div class="legend">
+        <div class="legend-item"><div class="legend-color" style="background:#3b82f6"></div>Cubierta</div>
+        <div class="legend-item"><div class="legend-color" style="background:#fbbf24"></div>Panel</div>
+        <div class="legend-item"><div class="legend-color" style="background:#dc2626"></div>Inválido</div>
+        <div class="legend-item"><div class="legend-color" style="background:#60a5fa"></div>Seleccionado</div>
+      </div>
+    </div>
+
+  </aside>
+
+  <div class="canvas-area" id="canvasArea">
+    <div id="mapContainer"></div>
+    <canvas id="canvas" class="tool-select"></canvas>
+    <div class="map-hint" id="mapHint">Ajusta el mapa y pulsa <b>"Fijar"</b></div>
+
+    <div id="floatingToolbar">
+      <button data-tool="select" title="Seleccionar (V)" class="active">↖</button>
+      <button data-tool="addPanel" title="Añadir panel (P)">➕</button>
+      <div class="sep"></div>
+      <button id="btnDeleteSelection" title="Borrar selección (Del)" class="danger">🗑</button>
+    </div>
+    <div id="toolHint">Click = seleccionar · drag = mover · handle azul = rotar · Shift = sumar</div>
+
+    <div id="compassWidget" title="Arrastra para rotar el norte">
+      <canvas id="compassCanvas" width="68" height="68"></canvas>
+    </div>
+
+    <div id="viewControls">
+      <button id="btnZoomIn" title="Zoom +">+</button>
+      <button id="btnZoomOut" title="Zoom −">−</button>
+      <button id="btnFit" title="Ajustar">⊡</button>
+      <button id="btnResetView" title="Reset">↺</button>
+    </div>
+
+    <div id="snapHint"></div>
+    <div id="scaleDisplay">Escala: <span id="scaleText">-</span></div>
+    <div id="mousePos">-</div>
+    <div id="zoomDisplay">Zoom: 100%</div>
+    <div id="globalHint"></div>
+    <div id="loader">Calculando óptimo...</div>
+    <div id="backdrop"></div>
+    <div id="memoriaOverlay">
+      <div id="memoriaOverlayBar">
+        <button id="btnPreviewPrev">◀</button>
+        <span class="title" id="previewTitle">Plano</span>
+        <button id="btnPreviewNext">▶</button>
+        <button id="btnPreviewExport" class="success">📄 Exportar PDF</button>
+        <button id="btnPreviewClose" class="danger">✕</button>
+      </div>
+      <div id="previewContainer"><div class="loading">Generando…</div></div>
+    </div>
+
+    <div id="editModal">
+      <h3>Editar longitud del segmento</h3>
+      <label>Nueva longitud (metros)</label>
+      <input type="number" id="editLengthInput" step="0.01" min="0.01">
+      <div style="font-size: 11px; color: #94a3b8; margin-bottom: 6px;">Se desplazará el vértice final del segmento.</div>
+      <div class="buttons">
+        <button id="editCancel" class="secondary">Cancelar</button>
+        <button id="editApply">Aplicar</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+// ============================================================
+// STATE
+// ============================================================
+// Mode & tool (unified state machine)
+let mode = 'edit';               // 'draw' | 'edit'
+let activeTool = 'select';       // 'select' | 'move' | 'rotate' | 'addPanel'
+
+// Selection CAD-style
+let selection = { panels: new Set(), polygons: new Set(), vertices: [] };
+
+// Drag state (unified)
+let drag = null;
+// shapes:
+// { kind:'pan', start:{sx,sy} }
+// { kind:'boxSelect', startWorld, currentWorld, modifier:'replace'|'add'|'remove' }
+// { kind:'moveSelection', startWorld, originals: Map<idx,corners[]>, originalPolys, originalCurrent }
+// { kind:'rotateSelection', pivot, startAngle, originals: Map, originalPolys, originalCurrent }
+// { kind:'rotatePanel', panelIdx, pivot, startAngle, originalCorners }
+
+// Ghost panel (for addPanel tool)
+let ghostPanel = null;           // { corners, valid }
+
+// Geometry state
+let closedPolygons = [];
+let currentPoints = [];
+let panels = [];                 // each: { corners:[p,p,p,p], invalid:bool }
+let mouseWorld = { x:0, y:0 };
+let mouseScreen = { x:0, y:0 };
+let shiftHeld = false;
+let altHeld = false;
+let ctrlHeld = false;
+let snapDirection = null;
+
+// View transform
+let viewZoom = 1, viewX = 0, viewY = 0;
+
+// Labels hit-testing
+let labelRects = [];
+let hoveredLabel = null;
+let editingLabel = null;
+
+// Map
+let map = null;
+let mapLocked = false;
+let mapActive = false;
+
+// Compass drag
+let compassDrag = null;
+
+// Anchor para conversión world→latLng independiente del estado Leaflet
+let memoriaMapAnchor = null; // { latLng, zoom, canvasCenter }
+function worldToLatLng(px, py) {
+  if (!memoriaMapAnchor || typeof L === 'undefined') return null;
+  const { latLng, zoom, canvasCenter } = memoriaMapAnchor;
+  const ll = L.latLng(latLng.lat, latLng.lng);
+  const anchorPt = L.CRS.EPSG3857.latLngToPoint(ll, zoom);
+  const target = anchorPt.add(L.point(px - canvasCenter.x, py - canvasCenter.y));
+  return L.CRS.EPSG3857.pointToLatLng(target, zoom);
+}
+
+// Undo stack
+const UNDO_MAX = 50;
+let undoStack = [];
+function captureState() {
+  return JSON.stringify({
+    closedPolygons, currentPoints, panels,
+    mode, activeTool,
+    memoriaMapAnchor
+  });
+}
+function pushUndo() {
+  undoStack.push(captureState());
+  if (undoStack.length > UNDO_MAX) undoStack.shift();
+}
+function restoreState(snap) {
+  const s = JSON.parse(snap);
+  closedPolygons = s.closedPolygons;
+  currentPoints = s.currentPoints;
+  panels = s.panels;
+  if (s.mode) mode = s.mode;
+  if (s.activeTool) activeTool = s.activeTool;
+  memoriaMapAnchor = s.memoriaMapAnchor || null;
+}
+function undo() {
+  if (undoStack.length === 0) { showHint('No hay nada que deshacer'); return; }
+  const snap = undoStack.pop();
+  restoreState(snap);
+  selectionClear();
+  ghostPanel = null;
+  drag = null;
+  canvas.classList.remove('panning', 'dragging-handle');
+  canvas.className = mode === 'draw' ? 'tool-draw' : 'tool-' + activeTool;
+  updateResultsFromCurrentPanels();
+  updateStatusText();
+  render();
+  showHint('↶ Deshecho');
+}
+
+// ============================================================
+// GETTERS
+// ============================================================
+function getScale() { return parseFloat(document.getElementById('scale').value) || 0.025; }
+function getGridSize() { return parseFloat(document.getElementById('gridSize').value) || 1; }
+function getPanelW() { return parseFloat(document.getElementById('panelW').value); }
+function getPanelH() { return parseFloat(document.getElementById('panelH').value); }
+function getGap() { return parseFloat(document.getElementById('gap').value); }
+function getEdgeMargin() { return parseFloat(document.getElementById('edgeMargin').value); }
+function getPanelPower() { return parseFloat(document.getElementById('panelPower').value); }
+function getSnapThresholdDeg() { return parseFloat(document.getElementById('snapThreshold').value) || 0; }
+function getOptMode() { return document.getElementById('optMode').value; }
+function getNorthAngleDeg() { return parseFloat(document.getElementById('northAngle').value) || 0; }
+function getSouthTolerance() { return parseFloat(document.getElementById('southTolerance').value) || 0; }
+
+function screenToWorld(sx, sy) { return { x: (sx - viewX) / viewZoom, y: (sy - viewY) / viewZoom }; }
+function worldToScreen(wx, wy) { return { x: wx * viewZoom + viewX, y: wy * viewZoom + viewY }; }
+
+// ============================================================
+// GEOMETRY HELPERS
+// ============================================================
+function pointInPolygon(point, polygon) {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const xi = polygon[i].x, yi = polygon[i].y;
+    const xj = polygon[j].x, yj = polygon[j].y;
+    if (((yi > point.y) !== (yj > point.y)) &&
+        (point.x < (xj - xi) * (point.y - yi) / (yj - yi) + xi)) inside = !inside;
+  }
+  return inside;
+}
+
+function distPointToSegment(p, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const lenSq = dx*dx + dy*dy;
+  if (lenSq === 0) return Math.hypot(p.x - a.x, p.y - a.y);
+  let t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / lenSq;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+function polygonArea(polygon) {
+  let area = 0;
+  for (let i = 0; i < polygon.length; i++) {
+    const j = (i + 1) % polygon.length;
+    area += polygon[i].x * polygon[j].y - polygon[j].x * polygon[i].y;
+  }
+  return Math.abs(area) / 2;
+}
+
+function polygonCentroid(polygon) {
+  let cx = 0, cy = 0, area = 0;
+  for (let i = 0; i < polygon.length; i++) {
+    const j = (i + 1) % polygon.length;
+    const cross = polygon[i].x * polygon[j].y - polygon[j].x * polygon[i].y;
+    area += cross;
+    cx += (polygon[i].x + polygon[j].x) * cross;
+    cy += (polygon[i].y + polygon[j].y) * cross;
+  }
+  area /= 2;
+  if (area === 0) {
+    let ax = 0, ay = 0;
+    for (const p of polygon) { ax += p.x; ay += p.y; }
+    return { x: ax / polygon.length, y: ay / polygon.length };
+  }
+  return { x: cx / (6 * area), y: cy / (6 * area) };
+}
+
+function rotatePoint(p, angle, center) {
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  const dx = p.x - center.x, dy = p.y - center.y;
+  return { x: center.x + dx * cos - dy * sin, y: center.y + dx * sin + dy * cos };
+}
+
+function segmentsIntersect(a1, a2, b1, b2) {
+  function sign(A, B, C) { return (C.y - A.y) * (B.x - A.x) - (B.y - A.y) * (C.x - A.x); }
+  const d1 = sign(b1, b2, a1), d2 = sign(b1, b2, a2);
+  const d3 = sign(a1, a2, b1), d4 = sign(a1, a2, b2);
+  return (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) &&
+          ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0)));
+}
+
+function insetPolygonCompute(polygon, margin) {
+  const n = polygon.length;
+  if (n < 3) return polygon;
+  let signedArea = 0;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    signedArea += polygon[i].x * polygon[j].y - polygon[j].x * polygon[i].y;
+  }
+  const poly = signedArea > 0 ? polygon.slice() : polygon.slice().reverse();
+  const lines = [];
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const dx = poly[j].x - poly[i].x, dy = poly[j].y - poly[i].y;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = dy / len, ny = -dx / len;
+    lines.push({ a: { x: poly[i].x + nx * margin, y: poly[i].y + ny * margin },
+                 b: { x: poly[j].x + nx * margin, y: poly[j].y + ny * margin } });
+  }
+  const result = [];
+  for (let i = 0; i < n; i++) {
+    const prev = lines[(i - 1 + n) % n], curr = lines[i];
+    const x1 = prev.a.x, y1 = prev.a.y, x2 = prev.b.x, y2 = prev.b.y;
+    const x3 = curr.a.x, y3 = curr.a.y, x4 = curr.b.x, y4 = curr.b.y;
+    const denom = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
+    if (Math.abs(denom) < 1e-9) result.push({ x: x3, y: y3 });
+    else {
+      const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / denom;
+      result.push({ x: x1 + t * (x2 - x1), y: y1 + t * (y2 - y1) });
+    }
+  }
+  return result;
+}
+
+function convexPolygonsOverlap(a, b) {
+  for (const poly of [a, b]) {
+    for (let i = 0; i < poly.length; i++) {
+      const j = (i + 1) % poly.length;
+      const ex = poly[j].x - poly[i].x, ey = poly[j].y - poly[i].y;
+      const nx = -ey, ny = ex;
+      let minA = Infinity, maxA = -Infinity;
+      for (const v of a) { const d = v.x * nx + v.y * ny; if (d < minA) minA = d; if (d > maxA) maxA = d; }
+      let minB = Infinity, maxB = -Infinity;
+      for (const v of b) { const d = v.x * nx + v.y * ny; if (d < minB) minB = d; if (d > maxB) maxB = d; }
+      if (maxA < minB - 1e-9 || maxB < minA - 1e-9) return false;
+    }
+  }
+  return true;
+}
+
+function minDistBetweenQuads(a, b) {
+  if (convexPolygonsOverlap(a, b)) return 0;
+  let m = Infinity;
+  for (let i = 0; i < a.length; i++) {
+    const j = (i + 1) % a.length;
+    for (const v of b) { const d = distPointToSegment(v, a[i], a[j]); if (d < m) m = d; }
+  }
+  for (let i = 0; i < b.length; i++) {
+    const j = (i + 1) % b.length;
+    for (const v of a) { const d = distPointToSegment(v, b[i], b[j]); if (d < m) m = d; }
+  }
+  return m;
+}
+
+function panelInsideAnyRoof(panel) {
+  for (const poly of closedPolygons) {
+    if (!poly.insetPolygon) continue;
+    let ok = true;
+    for (const c of panel.corners) {
+      if (!pointInPolygon(c, poly.insetPolygon)) { ok = false; break; }
+    }
+    if (!ok) continue;
+    const edges = [
+      [panel.corners[0], panel.corners[1]],
+      [panel.corners[1], panel.corners[2]],
+      [panel.corners[2], panel.corners[3]],
+      [panel.corners[3], panel.corners[0]]
+    ];
+    let edgesOK = true;
+    for (const [a1, a2] of edges) {
+      for (let i = 0; i < poly.points.length; i++) {
+        const j = (i + 1) % poly.points.length;
+        if (segmentsIntersect(a1, a2, poly.points[i], poly.points[j])) { edgesOK = false; break; }
+      }
+      if (!edgesOK) break;
+    }
+    if (edgesOK) return true;
+  }
+  return false;
+}
+
+function isPanelPlacementValid(panel, ignoreIdx) {
+  if (!panelInsideAnyRoof(panel)) return false;
+  const gapPx = getGap() / getScale();
+  const tol = 0.5;
+  for (let i = 0; i < panels.length; i++) {
+    if (i === ignoreIdx) continue;
+    const d = minDistBetweenQuads(panel.corners, panels[i].corners);
+    if (d < gapPx - tol) return false;
+  }
+  return true;
+}
+
+function revalidateAllPanels() {
+  for (let i = 0; i < panels.length; i++) {
+    panels[i].invalid = !isPanelPlacementValid(panels[i], i);
+  }
+}
+
+function findPanelAt(sx, sy) {
+  const w = screenToWorld(sx, sy);
+  for (let i = panels.length - 1; i >= 0; i--) {
+    if (pointInPolygon(w, panels[i].corners)) return i;
+  }
+  return -1;
+}
+
+function createPanelAt(worldX, worldY) {
+  const scale = getScale();
+  let pw, ph, angle;
+  if (panels.length > 0) {
+    const p = panels[0].corners;
+    const wVec = { x: p[1].x - p[0].x, y: p[1].y - p[0].y };
+    const hVec = { x: p[3].x - p[0].x, y: p[3].y - p[0].y };
+    pw = Math.hypot(wVec.x, wVec.y);
+    ph = Math.hypot(hVec.x, hVec.y);
+    angle = Math.atan2(wVec.y, wVec.x);
+  } else {
+    pw = getPanelW() / scale;
+    ph = getPanelH() / scale;
+    const m = getOptMode();
+    const northRad = getNorthAngleDeg() * Math.PI / 180;
+    if (m === 'south') {
+      let a = ((northRad % Math.PI) + Math.PI) % Math.PI;
+      if (a < Math.PI / 2) angle = a;
+      else { angle = a - Math.PI / 2; const t = pw; pw = ph; ph = t; }
+    } else angle = 0;
+  }
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  const half = [[-pw/2, -ph/2], [pw/2, -ph/2], [pw/2, ph/2], [-pw/2, ph/2]];
+  const corners = half.map(([x, y]) => ({
+    x: worldX + x * cos - y * sin,
+    y: worldY + x * sin + y * cos
+  }));
+  return { corners, invalid: false };
+}
+
+// ============================================================
+// OPTIMIZER
+// ============================================================
+function buildCombos(polygon, panelW, panelH, optMode, northAngleDeg, toleranceDeg) {
+  const northRad = (northAngleDeg || 0) * Math.PI / 180;
+  const combos = [];
+  if (optMode === 'south') {
+    const stepDeg = 2.5;
+    const tol = Math.max(0, toleranceDeg || 0);
+    const steps = Math.ceil(tol / stepDeg);
+    const seen = new Set();
+    for (let k = -steps; k <= steps; k++) {
+      const dDeg = Math.max(-tol, Math.min(tol, k * stepDeg));
+      let a = northRad + dDeg * Math.PI / 180;
+      a = ((a % Math.PI) + Math.PI) % Math.PI;
+      let angle, pw, ph;
+      if (a < Math.PI / 2) { angle = a; pw = panelW; ph = panelH; }
+      else { angle = a - Math.PI / 2; pw = panelH; ph = panelW; }
+      const key = angle.toFixed(4) + '_' + pw + '_' + ph;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      combos.push({ angle, pw, ph, devDeg: Math.abs(dDeg) });
+    }
+  } else {
+    const angleSet = new Set(); angleSet.add(0);
+    for (let i = 0; i < polygon.length; i++) {
+      const j = (i + 1) % polygon.length;
+      const dx = polygon[j].x - polygon[i].x, dy = polygon[j].y - polygon[i].y;
+      let a = Math.atan2(dy, dx);
+      while (a < 0) a += Math.PI / 2;
+      while (a >= Math.PI / 2) a -= Math.PI / 2;
+      angleSet.add(Math.round(a * 180 / Math.PI) * Math.PI / 180);
+    }
+    for (const a of angleSet) {
+      combos.push({ angle: a, pw: panelW, ph: panelH, devDeg: 0 });
+      combos.push({ angle: a, pw: panelH, ph: panelW, devDeg: 0 });
+    }
+  }
+  return combos;
+}
+
+function panelFits(x, y, pw, ph, polygon, insetPoly) {
+  const corners = [{x, y}, {x: x+pw, y}, {x: x+pw, y: y+ph}, {x, y: y+ph}];
+  const center = { x: x + pw/2, y: y + ph/2 };
+  if (!pointInPolygon(center, insetPoly)) return false;
+  for (const c of corners) if (!pointInPolygon(c, insetPoly)) return false;
+  const es = [[corners[0], corners[1]], [corners[1], corners[2]], [corners[2], corners[3]], [corners[3], corners[0]]];
+  for (const pe of es) {
+    for (let i = 0; i < polygon.length; i++) {
+      const j = (i + 1) % polygon.length;
+      if (segmentsIntersect(pe[0], pe[1], polygon[i], polygon[j])) return false;
+    }
+  }
+  return true;
+}
+
+function optimizePolygon(polygon, scale, panelW, panelH, gap, edgeMargin, optMode, northAngleDeg, toleranceDeg) {
+  const combos = buildCombos(polygon, panelW, panelH, optMode, northAngleDeg, toleranceDeg);
+  const center = polygonCentroid(polygon);
+  const marginPx = edgeMargin / scale;
+  let best = { panels: [], count: 0, devDeg: 0 };
+  for (const combo of combos) {
+    const rotPoly = polygon.map(p => rotatePoint(p, -combo.angle, center));
+    const rotInset = insetPolygonCompute(rotPoly, marginPx);
+    const pw = combo.pw / scale, ph = combo.ph / scale, gp = gap / scale;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const p of rotInset) {
+      if (p.x < minX) minX = p.x; if (p.y < minY) minY = p.y;
+      if (p.x > maxX) maxX = p.x; if (p.y > maxY) maxY = p.y;
+    }
+    const offsetSteps = 5;
+    let bestForCombo = { panels: [], count: 0 };
+    for (let oi = 0; oi < offsetSteps; oi++) {
+      for (let oj = 0; oj < offsetSteps; oj++) {
+        const offX = (pw + gp) * oi / offsetSteps;
+        const offY = (ph + gp) * oj / offsetSteps;
+        const placed = [];
+        for (let y = minY + offY; y + ph <= maxY + 0.001; y += ph + gp) {
+          for (let x = minX + offX; x + pw <= maxX + 0.001; x += pw + gp) {
+            if (panelFits(x, y, pw, ph, rotPoly, rotInset)) placed.push({ x, y, w: pw, h: ph });
+          }
+        }
+        if (placed.length > bestForCombo.count) bestForCombo = { panels: placed, count: placed.length };
+      }
+    }
+    if (bestForCombo.count > best.count ||
+        (bestForCombo.count === best.count && combo.devDeg < best.devDeg)) {
+      const panelsOrig = bestForCombo.panels.map(p => ({
+        corners: [
+          rotatePoint({x: p.x, y: p.y}, combo.angle, center),
+          rotatePoint({x: p.x + p.w, y: p.y}, combo.angle, center),
+          rotatePoint({x: p.x + p.w, y: p.y + p.h}, combo.angle, center),
+          rotatePoint({x: p.x, y: p.y + p.h}, combo.angle, center)
+        ],
+        invalid: false
+      }));
+      best = { panels: panelsOrig, count: bestForCombo.count, devDeg: combo.devDeg };
+    }
+  }
+  return best;
+}
+
+// ============================================================
+// SNAP
+// ============================================================
+function applySnap(world) {
+  snapDirection = null;
+  if (shiftHeld) return world;
+  if (currentPoints.length === 0) return world;
+  const last = currentPoints[currentPoints.length - 1];
+  const dx = world.x - last.x, dy = world.y - last.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 5) return world;
+  const thDeg = getSnapThresholdDeg();
+  if (thDeg <= 0) return world;
+  const thRad = thDeg * Math.PI / 180;
+  const cursorAngle = Math.atan2(dy, dx);
+  const candidates = [
+    { a: 0, label: '⇄ Horizontal' },
+    { a: Math.PI / 2, label: '⇅ Vertical' }
+  ];
+  const addAxis = (p1, p2) => {
+    const ea = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+    candidates.push({ a: ea, label: '∥ Paralelo' });
+    candidates.push({ a: ea + Math.PI / 2, label: '⊥ Perpendicular' });
+  };
+  for (let i = 0; i < currentPoints.length - 1; i++) addAxis(currentPoints[i], currentPoints[i + 1]);
+  for (const poly of closedPolygons) {
+    for (let i = 0; i < poly.points.length; i++) {
+      const j = (i + 1) % poly.points.length;
+      addAxis(poly.points[i], poly.points[j]);
+    }
+  }
+  const priority = { '⇄ Horizontal': 0, '⇅ Vertical': 0, '∥ Paralelo': 1, '⊥ Perpendicular': 1 };
+  let best = null;
+  let bestDiff = thRad;
+  for (const c of candidates) {
+    let diff = cursorAngle - c.a;
+    while (diff > Math.PI) diff -= 2 * Math.PI;
+    while (diff < -Math.PI) diff += 2 * Math.PI;
+    const absDiff = Math.min(Math.abs(diff), Math.abs(Math.abs(diff) - Math.PI));
+    if (absDiff < bestDiff - 1e-6 ||
+        (best && absDiff <= bestDiff + 1e-6 && priority[c.label] < priority[best.label])) {
+      bestDiff = absDiff;
+      best = c;
+    }
+  }
+  if (best) {
+    snapDirection = best.label;
+    const ca = Math.cos(best.a), sa = Math.sin(best.a);
+    const projLen = dx * ca + dy * sa;
+    return { x: last.x + projLen * ca, y: last.y + projLen * sa };
+  }
+  return world;
+}
+
+// ============================================================
+// MODE & TOOL
+// ============================================================
+function setMode(m) {
+  if (mode === m) return;
+  mode = m;
+  if (m === 'draw') {
+    canvas.className = 'tool-draw';
+    setToolbarVisible(false);
+  } else {
+    canvas.className = 'tool-' + activeTool;
+    setToolbarVisible(true);
+  }
+  updateToolHint();
+  updateStatusText();
+  render();
+}
+
+function setTool(t) {
+  activeTool = t;
+  if (mode === 'edit') canvas.className = 'tool-' + t;
+  // Toolbar active state
+  document.querySelectorAll('#floatingToolbar button[data-tool]').forEach(b => {
+    b.classList.toggle('active', b.dataset.tool === t);
+  });
+  if (t !== 'addPanel') ghostPanel = null;
+  updateToolHint();
+  render();
+}
+
+function setToolbarVisible(v) {
+  document.getElementById('floatingToolbar').style.display = v ? 'flex' : 'none';
+  document.getElementById('toolHint').style.display = v ? 'block' : 'none';
+}
+
+function updateToolHint() {
+  const el = document.getElementById('toolHint');
+  if (mode === 'draw') { el.style.display = 'none'; return; }
+  el.style.display = 'block';
+  const hints = {
+    select: 'Click = seleccionar · drag = mover · handle azul = rotar · Shift+click = sumar · Alt+click = quitar · drag vacío = caja · Shift mientras arrastras desactiva snap',
+    addPanel: 'Mueve el ratón y haz click para colocar panel · Esc para salir'
+  };
+  el.textContent = hints[activeTool] || '';
+}
+
+function startDrawing() {
+  // If there's a partial polygon, commit it if ≥3 points, else discard
+  if (currentPoints.length >= 3) commitCurrentPolygon();
+  else currentPoints = [];
+  setMode('draw');
+  setTool('select'); // reset tool for after draw
+  selectionClear();
+  ghostPanel = null;
+  updateStatusText();
+  document.getElementById('btnCloseRoof').disabled = true;
+  render();
+}
+
+function cancelDrawing() {
+  currentPoints = [];
+  setMode('edit');
+  updateStatusText();
+  document.getElementById('btnCloseRoof').disabled = true;
+  render();
+}
+
+function commitCurrentPolygon() {
+  if (currentPoints.length < 3) return;
+  pushUndo();
+  const marginPx = getEdgeMargin() / getScale();
+  const inset = insetPolygonCompute(currentPoints, marginPx);
+  closedPolygons.push({ points: currentPoints.slice(), insetPolygon: inset });
+  currentPoints = [];
+  setMode('edit');           // ← BUGFIX: sale del modo dibujo
+  setTool('select');
+  revalidateAllPanels();
+  updateResultsFromCurrentPanels();
+  updateStatusText();
+  document.getElementById('btnCloseRoof').disabled = true;
+  showHint('✓ Cubierta cerrada');
+  render();
+}
+
+// ============================================================
+// SELECTION
+// ============================================================
+function selectionClear() {
+  selection.panels.clear();
+  selection.polygons.clear();
+  selection.vertices = [];
+  updateSelectionInfo();
+}
+
+function selectionToggle(idx, shift, alt) {
+  if (alt) {
+    selection.panels.delete(idx);
+  } else if (shift) {
+    if (selection.panels.has(idx)) selection.panels.delete(idx);
+    else selection.panels.add(idx);
+  } else {
+    selection.panels.clear();
+    selection.polygons.clear();
+    selection.panels.add(idx);
+  }
+  updateSelectionInfo();
+}
+
+function selectionTogglePolygon(idx, shift, alt) {
+  if (alt) {
+    selection.polygons.delete(idx);
+  } else if (shift) {
+    if (selection.polygons.has(idx)) selection.polygons.delete(idx);
+    else selection.polygons.add(idx);
+  } else {
+    selection.panels.clear();
+    selection.polygons.clear();
+    selection.polygons.add(idx);
+  }
+  updateSelectionInfo();
+}
+
+function findPolygonAt(world) {
+  for (let i = closedPolygons.length - 1; i >= 0; i--) {
+    if (pointInPolygon(world, closedPolygons[i].points)) return i;
+  }
+  return -1;
+}
+
+function getSelectionBounds() {
+  const pts = [];
+  for (const idx of selection.panels) {
+    if (panels[idx]) pts.push(...panels[idx].corners);
+  }
+  for (const polyIdx of selection.polygons) {
+    if (closedPolygons[polyIdx]) pts.push(...closedPolygons[polyIdx].points);
+  }
+  if (pts.length === 0) return null;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const p of pts) {
+    if (p.x < minX) minX = p.x; if (p.y < minY) minY = p.y;
+    if (p.x > maxX) maxX = p.x; if (p.y > maxY) maxY = p.y;
+  }
+  return { minX, minY, maxX, maxY, cx: (minX+maxX)/2, cy: (minY+maxY)/2 };
+}
+
+function getSelectionRotationHandleScreen() {
+  const b = getSelectionBounds();
+  if (!b) return null;
+  const topMid = worldToScreen((b.minX+b.maxX)/2, b.minY);
+  return { x: topMid.x, y: topMid.y - 26, topMid };
+}
+
+function hitSelectionRotationHandle(sx, sy) {
+  const h = getSelectionRotationHandleScreen();
+  if (!h) return false;
+  return Math.hypot(sx - h.x, sy - h.y) <= 11;
+}
+
+function selectAllPanels() {
+  selection.panels.clear();
+  selection.polygons.clear();
+  for (let i = 0; i < panels.length; i++) selection.panels.add(i);
+  for (let i = 0; i < closedPolygons.length; i++) selection.polygons.add(i);
+  updateSelectionInfo();
+  render();
+}
+
+function panelsInBox(w1, w2) {
+  const minX = Math.min(w1.x, w2.x), maxX = Math.max(w1.x, w2.x);
+  const minY = Math.min(w1.y, w2.y), maxY = Math.max(w1.y, w2.y);
+  const out = [];
+  for (let i = 0; i < panels.length; i++) {
+    const c = panels[i].corners;
+    const cx = (c[0].x + c[1].x + c[2].x + c[3].x) / 4;
+    const cy = (c[0].y + c[1].y + c[2].y + c[3].y) / 4;
+    if (cx >= minX && cx <= maxX && cy >= minY && cy <= maxY) out.push(i);
+  }
+  return out;
+}
+
+function updateSelectionInfo() {
+  const el = document.getElementById('selectionInfo');
+  if (!el) return;
+  const n = selection.panels.size;
+  const np = selection.polygons.size;
+  const invalids = [...selection.panels].filter(i => panels[i] && panels[i].invalid).length;
+  const parts = [];
+  if (n > 0) parts.push(`${n} panel${n !== 1 ? 'es' : ''}${invalids > 0 ? ` (${invalids} inv)` : ''}`);
+  if (np > 0) parts.push(`${np} cubierta${np !== 1 ? 's' : ''}`);
+  el.textContent = parts.length ? parts.join(' · ') + ' seleccionado' : 'Nada seleccionado';
+  // Optimize button label adapts
+  const optBtn = document.getElementById('btnOptimize');
+  if (optBtn) {
+    if (np > 0) optBtn.textContent = `⚡ Recalcular ${np} cubierta${np !== 1 ? 's' : ''}`;
+    else optBtn.textContent = '⚡ Calcular óptimo';
+  }
+}
+
+// ============================================================
+// TRANSFORMS
+// ============================================================
+function panelsInsidePolygon(polyIdx) {
+  const poly = closedPolygons[polyIdx];
+  const out = [];
+  for (let i = 0; i < panels.length; i++) {
+    const c = panels[i].corners;
+    const cx = (c[0].x+c[1].x+c[2].x+c[3].x)/4;
+    const cy = (c[0].y+c[1].y+c[2].y+c[3].y)/4;
+    if (pointInPolygon({x:cx, y:cy}, poly.points)) out.push(i);
+  }
+  return out;
+}
+
+function buildTransformSnapshot() {
+  const isEmpty = selection.panels.size === 0 && selection.polygons.size === 0;
+  const polyIdxSet = isEmpty
+    ? new Set(closedPolygons.map((_, i) => i))
+    : new Set(selection.polygons);
+  const panelIdxSet = isEmpty
+    ? new Set(panels.map((_, i) => i))
+    : new Set(selection.panels);
+  if (!isEmpty && selection.polygons.size > 0) {
+    for (const polyIdx of selection.polygons) {
+      for (const i of panelsInsidePolygon(polyIdx)) panelIdxSet.add(i);
+    }
+  }
+  const panelOrigs = new Map();
+  for (const idx of panelIdxSet) panelOrigs.set(idx, panels[idx].corners.map(c => ({ x: c.x, y: c.y })));
+  const polyOrigs = new Map();
+  for (const polyIdx of polyIdxSet) {
+    const poly = closedPolygons[polyIdx];
+    polyOrigs.set(polyIdx, {
+      points: poly.points.map(p => ({ x: p.x, y: p.y })),
+      insetPolygon: poly.insetPolygon ? poly.insetPolygon.map(p => ({ x: p.x, y: p.y })) : null
+    });
+  }
+  const currentOrig = isEmpty ? currentPoints.map(p => ({ x: p.x, y: p.y })) : null;
+  return { panelOrigs, polyOrigs, currentOrig };
+}
+
+function snapPanelToNeighbors(panelCorners, movingIdxSet) {
+  const c = panelCorners;
+  const cx = (c[0].x+c[1].x+c[2].x+c[3].x)/4;
+  const cy = (c[0].y+c[1].y+c[2].y+c[3].y)/4;
+  const uVec = { x: c[1].x - c[0].x, y: c[1].y - c[0].y };
+  const vVec = { x: c[3].x - c[0].x, y: c[3].y - c[0].y };
+  const pwPx = Math.hypot(uVec.x, uVec.y);
+  const phPx = Math.hypot(vVec.x, vVec.y);
+  if (pwPx === 0 || phPx === 0) return null;
+  const ux = uVec.x / pwPx, uy = uVec.y / pwPx;
+  const vx = vVec.x / phPx, vy = vVec.y / phPx;
+  const gapPx = getGap() / getScale();
+  const threshold = Math.min(pwPx, phPx) * 0.4;
+  let bestDelta = null;
+  let bestDist = threshold;
+  for (let i = 0; i < panels.length; i++) {
+    if (movingIdxSet.has(i)) continue;
+    const oc = panels[i].corners;
+    const ocx = (oc[0].x+oc[1].x+oc[2].x+oc[3].x)/4;
+    const ocy = (oc[0].y+oc[1].y+oc[2].y+oc[3].y)/4;
+    const cands = [
+      { x: ocx + (pwPx + gapPx) * ux, y: ocy + (pwPx + gapPx) * uy },
+      { x: ocx - (pwPx + gapPx) * ux, y: ocy - (pwPx + gapPx) * uy },
+      { x: ocx + (phPx + gapPx) * vx, y: ocy + (phPx + gapPx) * vy },
+      { x: ocx - (phPx + gapPx) * vx, y: ocy - (phPx + gapPx) * vy }
+    ];
+    for (const cand of cands) {
+      const d = Math.hypot(cand.x - cx, cand.y - cy);
+      if (d < bestDist) { bestDist = d; bestDelta = { dx: cand.x - cx, dy: cand.y - cy }; }
+    }
+  }
+  return bestDelta;
+}
+
+function beginMoveSelection(startWorld) {
+  pushUndo();
+  const snap = buildTransformSnapshot();
+  drag = { kind: 'moveSelection', startWorld, ...snap };
+}
+
+function updateMoveSelection(currentWorld) {
+  let dx = currentWorld.x - drag.startWorld.x;
+  let dy = currentWorld.y - drag.startWorld.y;
+  // Live snap (Shift disables)
+  if (!shiftHeld && drag.panelOrigs.size > 0) {
+    const movingSet = new Set(drag.panelOrigs.keys());
+    let bestSnap = null;
+    let bestDist = Infinity;
+    for (const [idx, origCorners] of drag.panelOrigs) {
+      const prospective = origCorners.map(c => ({ x: c.x + dx, y: c.y + dy }));
+      const s = snapPanelToNeighbors(prospective, movingSet);
+      if (s) {
+        const d = Math.hypot(s.dx, s.dy);
+        if (d < bestDist) { bestDist = d; bestSnap = s; }
+      }
+    }
+    if (bestSnap) { dx += bestSnap.dx; dy += bestSnap.dy; }
+  }
+  for (const [idx, origCorners] of drag.panelOrigs) {
+    panels[idx].corners = origCorners.map(c => ({ x: c.x + dx, y: c.y + dy }));
+  }
+  for (const [polyIdx, orig] of drag.polyOrigs) {
+    closedPolygons[polyIdx].points = orig.points.map(p => ({ x: p.x + dx, y: p.y + dy }));
+    closedPolygons[polyIdx].insetPolygon = orig.insetPolygon
+      ? orig.insetPolygon.map(p => ({ x: p.x + dx, y: p.y + dy }))
+      : null;
+  }
+  if (drag.currentOrig) currentPoints = drag.currentOrig.map(p => ({ x: p.x + dx, y: p.y + dy }));
+  for (const idx of drag.panelOrigs.keys()) {
+    panels[idx].invalid = !isPanelPlacementValid(panels[idx], idx);
+  }
+}
+
+function selectionCentroid() {
+  if (selection.panels.size === 0) {
+    // Global centroid
+    const allPts = [];
+    for (const poly of closedPolygons) allPts.push(...poly.points);
+    for (const p of panels) allPts.push(...p.corners);
+    for (const p of currentPoints) allPts.push(p);
+    if (allPts.length === 0) return { x: canvas.width / 2, y: canvas.height / 2 };
+    let cx = 0, cy = 0;
+    for (const p of allPts) { cx += p.x; cy += p.y; }
+    return { x: cx / allPts.length, y: cy / allPts.length };
+  }
+  // Centroid of selected panels
+  let cx = 0, cy = 0, n = 0;
+  for (const idx of selection.panels) {
+    for (const c of panels[idx].corners) { cx += c.x; cy += c.y; n++; }
+  }
+  return { x: cx / n, y: cy / n };
+}
+
+function beginRotateSelection(pivot, startAngle) {
+  pushUndo();
+  const snap = buildTransformSnapshot();
+  drag = { kind: 'rotateSelection', pivot, startAngle, ...snap };
+}
+
+function updateRotateSelection(currentAngle) {
+  const delta = currentAngle - drag.startAngle;
+  const rot = p => rotatePoint(p, delta, drag.pivot);
+  for (const [idx, origCorners] of drag.panelOrigs) {
+    panels[idx].corners = origCorners.map(rot);
+  }
+  for (const [polyIdx, orig] of drag.polyOrigs) {
+    closedPolygons[polyIdx].points = orig.points.map(rot);
+    closedPolygons[polyIdx].insetPolygon = orig.insetPolygon ? orig.insetPolygon.map(rot) : null;
+  }
+  if (drag.currentOrig) currentPoints = drag.currentOrig.map(rot);
+  for (const idx of drag.panelOrigs.keys()) {
+    panels[idx].invalid = !isPanelPlacementValid(panels[idx], idx);
+  }
+}
+
+function beginRotatePanel(idx, pivot, startAngle) {
+  drag = {
+    kind: 'rotatePanel',
+    panelIdx: idx,
+    pivot,
+    startAngle,
+    originalCorners: panels[idx].corners.map(c => ({ x: c.x, y: c.y }))
+  };
+}
+
+function updateRotatePanel(currentAngle) {
+  const delta = currentAngle - drag.startAngle;
+  const rot = p => rotatePoint(p, delta, drag.pivot);
+  panels[drag.panelIdx].corners = drag.originalCorners.map(rot);
+  panels[drag.panelIdx].invalid = !isPanelPlacementValid(panels[drag.panelIdx], drag.panelIdx);
+}
+
+function commitDrag() {
+  if (!drag) return;
+  if (drag.kind === 'moveSelection' || drag.kind === 'rotateSelection' || drag.kind === 'rotatePanel') {
+    // Re-anotar lat/lng de todos los puntos movidos
+    if (mapActive && map) {
+      for (const poly of closedPolygons) stampLatLngAll(poly.points);
+      for (const panel of panels) stampLatLngAll(panel.corners);
+      stampLatLngAll(currentPoints);
+    }
+    revalidateAllPanels();
+    updateResultsFromCurrentPanels();
+  }
+  drag = null;
+}
+
+// ============================================================
+// GHOST PANEL
+// ============================================================
+function updateGhostPanel() {
+  if (activeTool !== 'addPanel' || mode !== 'edit') { ghostPanel = null; return; }
+  const p = createPanelAt(mouseWorld.x, mouseWorld.y);
+  p.valid = isPanelPlacementValid(p, -1);
+  ghostPanel = p;
+}
+
+function placeGhostPanel() {
+  if (!ghostPanel) return;
+  pushUndo();
+  stampLatLngAll(ghostPanel.corners);
+  panels.push({ corners: ghostPanel.corners, invalid: !ghostPanel.valid });
+  if (!ghostPanel.valid) showHint('⚠️ Panel colocado pero inválido. Muévelo hasta que quepa.');
+  else showHint('✓ Panel añadido');
+  updateResultsFromCurrentPanels();
+  render();
+}
+
+// ============================================================
+// ROTATION HANDLE
+// ============================================================
+function getPanelRotationHandle(idx) {
+  // Returns world coord of rotation handle: above center of top edge (corners 0-1 side)
+  const c = panels[idx].corners;
+  const midTopX = (c[0].x + c[1].x) / 2;
+  const midTopY = (c[0].y + c[1].y) / 2;
+  const dx = c[0].x - c[3].x, dy = c[0].y - c[3].y;
+  const len = Math.hypot(dx, dy) || 1;
+  const offset = 18 / viewZoom; // 18 screen px
+  return { x: midTopX + (dx / len) * offset, y: midTopY + (dy / len) * offset };
+}
+
+function hitRotationHandle(sx, sy) {
+  const radius = 10;
+  for (const idx of selection.panels) {
+    if (!panels[idx]) continue;
+    const h = getPanelRotationHandle(idx);
+    const s = worldToScreen(h.x, h.y);
+    if (Math.hypot(sx - s.x, sy - s.y) <= radius) return idx;
+  }
+  return -1;
+}
+
+// ============================================================
+// COMPASS
+// ============================================================
+function drawCompassWidget() {
+  const cc = document.getElementById('compassCanvas');
+  const cx2 = cc.getContext('2d');
+  const w = cc.width, h = cc.height;
+  const cx = w / 2, cy = h / 2;
+  const r = Math.min(w, h) / 2 - 6;
+  const northDeg = getNorthAngleDeg();
+  const northRad = northDeg * Math.PI / 180;
+  const nx = Math.sin(northRad), ny = -Math.cos(northRad);
+
+  cx2.clearRect(0, 0, w, h);
+  cx2.fillStyle = 'rgba(15, 23, 42, 0.85)';
+  cx2.beginPath(); cx2.arc(cx, cy, r, 0, Math.PI * 2); cx2.fill();
+  cx2.strokeStyle = 'rgba(148, 163, 184, 0.4)';
+  cx2.lineWidth = 1;
+  cx2.stroke();
+
+  cx2.fillStyle = '#ef4444';
+  cx2.beginPath();
+  cx2.moveTo(cx + nx * r * 0.85, cy + ny * r * 0.85);
+  cx2.lineTo(cx - ny * 5, cy + nx * 5);
+  cx2.lineTo(cx + ny * 5, cy - nx * 5);
+  cx2.closePath(); cx2.fill();
+
+  cx2.fillStyle = '#64748b';
+  cx2.beginPath();
+  cx2.moveTo(cx - nx * r * 0.85, cy - ny * r * 0.85);
+  cx2.lineTo(cx - ny * 5, cy + nx * 5);
+  cx2.lineTo(cx + ny * 5, cy - nx * 5);
+  cx2.closePath(); cx2.fill();
+
+  cx2.font = 'bold 9px -apple-system, sans-serif';
+  cx2.fillStyle = '#ef4444';
+  cx2.textAlign = 'center'; cx2.textBaseline = 'middle';
+  cx2.fillText('N', cx + nx * (r - 4), cy + ny * (r - 4));
+}
+
+// ============================================================
+// RENDERING
+// ============================================================
+function render() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (mapActive) ctx.clearRect(0, 0, canvas.width, canvas.height);
+  else { ctx.fillStyle = '#0a0f1e'; ctx.fillRect(0, 0, canvas.width, canvas.height); drawGrid(); }
+  drawZones();
+  drawClosedPolygons();
+  drawCurrentPolygon();
+  drawPanels();
+  drawGhostPanel();
+  drawSelectionHandles();
+  drawRotatePivot();
+  drawBoxSelect();
+  drawHoverLine();
+  drawLabels();
+  updateSnapHint();
+  drawCompassWidget();
+}
+
+function drawGrid() {
+  const s = getScale(), gs = getGridSize();
+  const bigStepWorld = (1 / s) * gs;
+  const bigStepScreen = bigStepWorld * viewZoom;
+  const smallStepScreen = bigStepScreen / 5;
+  const topLeft = screenToWorld(0, 0);
+  const bottomRight = screenToWorld(canvas.width, canvas.height);
+  const startXW = Math.floor(topLeft.x / bigStepWorld) * bigStepWorld;
+  const endXW = Math.ceil(bottomRight.x / bigStepWorld) * bigStepWorld;
+  const startYW = Math.floor(topLeft.y / bigStepWorld) * bigStepWorld;
+  const endYW = Math.ceil(bottomRight.y / bigStepWorld) * bigStepWorld;
+  if (smallStepScreen >= 4) {
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.07)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    const smallStepW = bigStepWorld / 5;
+    for (let x = startXW; x <= endXW; x += smallStepW) {
+      const sx = worldToScreen(x, 0).x;
+      ctx.moveTo(sx, 0); ctx.lineTo(sx, canvas.height);
+    }
+    for (let y = startYW; y <= endYW; y += smallStepW) {
+      const sy = worldToScreen(0, y).y;
+      ctx.moveTo(0, sy); ctx.lineTo(canvas.width, sy);
+    }
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = startXW; x <= endXW; x += bigStepWorld) {
+    const sx = worldToScreen(x, 0).x;
+    ctx.moveTo(sx, 0); ctx.lineTo(sx, canvas.height);
+  }
+  for (let y = startYW; y <= endYW; y += bigStepWorld) {
+    const sy = worldToScreen(0, y).y;
+    ctx.moveTo(0, sy); ctx.lineTo(canvas.width, sy);
+  }
+  ctx.stroke();
+  // 5m scale bar
+  const barLen = 5 * bigStepWorld / gs * viewZoom;
+  const bx = 20, by = canvas.height - 30;
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(bx, by); ctx.lineTo(bx + barLen, by);
+  ctx.moveTo(bx, by - 5); ctx.lineTo(bx, by + 5);
+  ctx.moveTo(bx + barLen, by - 5); ctx.lineTo(bx + barLen, by + 5);
+  ctx.stroke();
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '11px -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('5 m', bx + barLen / 2, by - 8);
+}
+
+let _stripePattern = null;
+function getStripePattern() {
+  if (_stripePattern) return _stripePattern;
+  const pc = document.createElement('canvas');
+  const size = 10;
+  pc.width = size; pc.height = size;
+  const pcx = pc.getContext('2d');
+  pcx.fillStyle = 'rgba(251, 146, 60, 0.10)';
+  pcx.fillRect(0, 0, size, size);
+  pcx.strokeStyle = 'rgba(251, 146, 60, 0.45)';
+  pcx.lineWidth = 1;
+  pcx.beginPath();
+  pcx.moveTo(-2, 2); pcx.lineTo(2, -2);
+  pcx.moveTo(-2, size+2); pcx.lineTo(size+2, -2);
+  pcx.moveTo(size-2, size+2); pcx.lineTo(size+2, size-2);
+  pcx.stroke();
+  _stripePattern = pc;
+  return _stripePattern;
+}
+
+function drawZones() {
+  const pat = getStripePattern();
+  for (const poly of closedPolygons) {
+    if (poly.points.length < 3) continue;
+    // Margin (whole polygon) filled with stripe pattern
+    const patternFill = ctx.createPattern(pat, 'repeat');
+    ctx.fillStyle = patternFill;
+    ctx.beginPath();
+    drawPolyPath(poly.points, true);
+    ctx.fill();
+    // Useful zone (inset) overrides interior with subtle green tint
+    if (poly.insetPolygon && poly.insetPolygon.length >= 3) {
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.10)';
+      ctx.beginPath();
+      drawPolyPath(poly.insetPolygon, true);
+      ctx.fill();
+      // Subtle dashed inset outline
+      ctx.strokeStyle = 'rgba(16, 185, 129, 0.35)';
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      drawPolyPath(poly.insetPolygon, true);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+}
+
+function drawPolyPath(pts, close) {
+  ctx.beginPath();
+  const p0 = worldToScreen(pts[0].x, pts[0].y);
+  ctx.moveTo(p0.x, p0.y);
+  for (let i = 1; i < pts.length; i++) {
+    const p = worldToScreen(pts[i].x, pts[i].y);
+    ctx.lineTo(p.x, p.y);
+  }
+  if (close) ctx.closePath();
+}
+
+function drawClosedPolygons() {
+  for (const poly of closedPolygons) {
+    if (poly.points.length < 3) continue;
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#3b82f6';
+    ctx.fillStyle = 'rgba(59, 130, 246, 0.10)';
+    drawPolyPath(poly.points, true);
+    ctx.fill();
+    ctx.stroke();
+    for (const p of poly.points) {
+      const s = worldToScreen(p.x, p.y);
+      ctx.fillStyle = '#3b82f6';
+      ctx.beginPath(); ctx.arc(s.x, s.y, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke();
+    }
+  }
+}
+
+function drawCurrentPolygon() {
+  if (currentPoints.length === 0) return;
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = '#1e3a8a';
+  ctx.fillStyle = 'rgba(59, 130, 246, 0.04)';
+  if (currentPoints.length >= 2) drawPolyPath(currentPoints, false);
+  ctx.stroke();
+  for (let i = 0; i < currentPoints.length; i++) {
+    const s = worldToScreen(currentPoints[i].x, currentPoints[i].y);
+    ctx.fillStyle = i === 0 ? '#fbbf24' : '#3b82f6';
+    ctx.beginPath(); ctx.arc(s.x, s.y, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+  }
+}
+
+function drawHoverLine() {
+  if (mode !== 'draw') return;
+  if (currentPoints.length === 0) return;
+  if (drag && drag.kind === 'pan') return;
+  const last = currentPoints[currentPoints.length - 1];
+  const lastScreen = worldToScreen(last.x, last.y);
+  const mouseScreenPos = worldToScreen(mouseWorld.x, mouseWorld.y);
+  ctx.strokeStyle = snapDirection ? '#fbbf24' : 'rgba(59, 130, 246, 0.6)';
+  ctx.lineWidth = snapDirection ? 2 : 1.5;
+  ctx.setLineDash([5, 5]);
+  ctx.beginPath();
+  ctx.moveTo(lastScreen.x, lastScreen.y);
+  ctx.lineTo(mouseScreenPos.x, mouseScreenPos.y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  const scale = getScale();
+  const dWorld = Math.hypot(mouseWorld.x - last.x, mouseWorld.y - last.y) * scale;
+  if (dWorld > 0.1) {
+    const mx = (lastScreen.x + mouseScreenPos.x) / 2;
+    const my = (lastScreen.y + mouseScreenPos.y) / 2;
+    ctx.font = '11px -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    const text = dWorld.toFixed(2) + ' m';
+    const m = ctx.measureText(text);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+    ctx.fillRect(mx - m.width/2 - 4, my - 8, m.width + 8, 16);
+    ctx.fillStyle = snapDirection ? '#fbbf24' : '#94a3b8';
+    ctx.fillText(text, mx, my);
+  }
+}
+
+function drawPanels() {
+  for (let idx = 0; idx < panels.length; idx++) {
+    const panel = panels[idx];
+    const isSelected = selection.panels.has(idx);
+    const isInvalid = panel.invalid;
+    const c = panel.corners.map(p => worldToScreen(p.x, p.y));
+    if (isInvalid) {
+      ctx.fillStyle = 'rgba(220, 38, 38, 0.60)';
+      ctx.strokeStyle = '#dc2626';
+    } else {
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.75)';
+      ctx.strokeStyle = '#b45309';
+    }
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(c[0].x, c[0].y);
+    for (let i = 1; i < c.length; i++) ctx.lineTo(c[i].x, c[i].y);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    // Cell details
+    ctx.strokeStyle = isInvalid ? 'rgba(127, 29, 29, 0.6)' : 'rgba(69, 26, 3, 0.5)';
+    ctx.lineWidth = 0.5;
+    ctx.beginPath();
+    for (let k = 1; k < 4; k++) {
+      const t = k / 4;
+      const x1 = c[0].x + (c[3].x - c[0].x) * t;
+      const y1 = c[0].y + (c[3].y - c[0].y) * t;
+      const x2 = c[1].x + (c[2].x - c[1].x) * t;
+      const y2 = c[1].y + (c[2].y - c[1].y) * t;
+      ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+    }
+    const mx1 = (c[0].x + c[3].x) / 2, my1 = (c[0].y + c[3].y) / 2;
+    const mx2 = (c[1].x + c[2].x) / 2, my2 = (c[1].y + c[2].y) / 2;
+    ctx.moveTo(mx1, my1); ctx.lineTo(mx2, my2);
+    ctx.stroke();
+    // Warning badge on invalid
+    if (isInvalid) {
+      const cx = (c[0].x + c[1].x + c[2].x + c[3].x) / 4;
+      const cy = (c[0].y + c[1].y + c[2].y + c[3].y) / 4;
+      ctx.font = 'bold 14px -apple-system, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fff';
+      ctx.fillText('⚠', cx, cy);
+    }
+    // Selection highlight
+    if (isSelected) {
+      ctx.strokeStyle = '#60a5fa';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(c[0].x, c[0].y);
+      for (let i = 1; i < c.length; i++) ctx.lineTo(c[i].x, c[i].y);
+      ctx.closePath();
+      ctx.stroke();
+    }
+  }
+}
+
+function drawGhostPanel() {
+  if (!ghostPanel) return;
+  const c = ghostPanel.corners.map(p => worldToScreen(p.x, p.y));
+  ctx.fillStyle = ghostPanel.valid ? 'rgba(16, 185, 129, 0.35)' : 'rgba(220, 38, 38, 0.35)';
+  ctx.strokeStyle = ghostPanel.valid ? '#10b981' : '#dc2626';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 4]);
+  ctx.beginPath();
+  ctx.moveTo(c[0].x, c[0].y);
+  for (let i = 1; i < c.length; i++) ctx.lineTo(c[i].x, c[i].y);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function drawSelectionHandles() {
+  // Polygon selection outlines
+  for (const polyIdx of selection.polygons) {
+    const poly = closedPolygons[polyIdx];
+    if (!poly) continue;
+    ctx.strokeStyle = '#60a5fa';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([6, 4]);
+    drawPolyPath(poly.points, true);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  // (Panel selection border already drawn inside drawPanels)
+
+  // Unified rotation handle for the whole selection
+  const total = selection.panels.size + selection.polygons.size;
+  if (total === 0) return;
+  const b = getSelectionBounds();
+  if (!b) return;
+  const topMid = worldToScreen((b.minX + b.maxX) / 2, b.minY);
+  const handleY = topMid.y - 26;
+  // Guide line
+  ctx.strokeStyle = 'rgba(96, 165, 250, 0.7)';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([3, 3]);
+  ctx.beginPath();
+  ctx.moveTo(topMid.x, topMid.y);
+  ctx.lineTo(topMid.x, handleY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  // Handle
+  ctx.fillStyle = '#60a5fa';
+  ctx.beginPath(); ctx.arc(topMid.x, handleY, 8, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  // Bounding box for multi-selection
+  if (total > 1 || selection.polygons.size > 0) {
+    const tl = worldToScreen(b.minX, b.minY);
+    const br = worldToScreen(b.maxX, b.maxY);
+    ctx.strokeStyle = 'rgba(96, 165, 250, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 3]);
+    ctx.strokeRect(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+    ctx.setLineDash([]);
+  }
+}
+
+function drawRotatePivot() {
+  // Only while actively rotating
+  if (!drag || drag.kind !== 'rotateSelection') return;
+  const pivot = drag.pivot;
+  const s = worldToScreen(pivot.x, pivot.y);
+  // Ring
+  ctx.strokeStyle = 'rgba(251, 191, 36, 0.4)';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.arc(s.x, s.y, 36, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([]);
+  // Core
+  ctx.fillStyle = '#fbbf24';
+  ctx.beginPath(); ctx.arc(s.x, s.y, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 1.5; ctx.stroke();
+  // Guide line from pivot to cursor + angle label
+  const ms = worldToScreen(mouseWorld.x, mouseWorld.y);
+  ctx.strokeStyle = 'rgba(251, 191, 36, 0.6)';
+  ctx.setLineDash([5, 5]);
+  ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(ms.x, ms.y); ctx.stroke();
+  ctx.setLineDash([]);
+  const curAng = Math.atan2(mouseWorld.y - pivot.y, mouseWorld.x - pivot.x);
+  const delta = (curAng - drag.startAngle) * 180 / Math.PI;
+  const text = (delta > 0 ? '+' : '') + delta.toFixed(1) + '°';
+  ctx.font = 'bold 12px -apple-system, sans-serif';
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  const tx = ms.x + 8, ty = ms.y - 8;
+  const m = ctx.measureText(text);
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+  ctx.fillRect(tx - 4, ty - 9, m.width + 8, 18);
+  ctx.fillStyle = '#fbbf24';
+  ctx.fillText(text, tx, ty);
+}
+
+function drawBoxSelect() {
+  if (!drag || drag.kind !== 'boxSelect') return;
+  const s1 = worldToScreen(drag.startWorld.x, drag.startWorld.y);
+  const s2 = worldToScreen(drag.currentWorld.x, drag.currentWorld.y);
+  const x = Math.min(s1.x, s2.x), y = Math.min(s1.y, s2.y);
+  const w = Math.abs(s2.x - s1.x), h = Math.abs(s2.y - s1.y);
+  ctx.fillStyle = 'rgba(59, 130, 246, 0.10)';
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = '#60a5fa';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 3]);
+  ctx.strokeRect(x, y, w, h);
+  ctx.setLineDash([]);
+}
+
+function drawLabels() {
+  labelRects = [];
+  if (mode === 'draw' && currentPoints.length < 2 && closedPolygons.length === 0) return;
+  const scale = getScale();
+  ctx.font = 'bold 11px -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let pi = 0; pi < closedPolygons.length; pi++) {
+    const pts = closedPolygons[pi].points;
+    if (pts.length < 2) continue;
+    for (let i = 0; i < pts.length; i++) drawEdgeLabel(pts, i, pi, scale);
+    ctx.font = 'bold 10px -apple-system, sans-serif';
+    for (let i = 0; i < pts.length; i++) drawAngleLabel(pts, i);
+    ctx.font = 'bold 11px -apple-system, sans-serif';
+  }
+  if (currentPoints.length >= 2) {
+    for (let i = 0; i < currentPoints.length - 1; i++) drawEdgeLabel(currentPoints, i, -1, scale);
+  }
+}
+
+function drawEdgeLabel(pts, i, polyIdx, scale) {
+  const n = pts.length;
+  const closed = polyIdx >= 0;
+  const j = (i + 1) % n;
+  if (!closed && j === 0) return;
+  const p1 = worldToScreen(pts[i].x, pts[i].y);
+  const p2 = worldToScreen(pts[j].x, pts[j].y);
+  const mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2;
+  const dx = p2.x - p1.x, dy = p2.y - p1.y;
+  const lenPx = Math.hypot(dx, dy);
+  if (lenPx < 24) return;
+  const worldDx = pts[j].x - pts[i].x, worldDy = pts[j].y - pts[i].y;
+  const lenM = Math.hypot(worldDx, worldDy) * scale;
+  const text = lenM.toFixed(2) + ' m';
+  const nx = -dy / lenPx, ny = dx / lenPx;
+  const lx = mx + nx * 16, ly = my + ny * 16;
+  const m = ctx.measureText(text);
+  const w = m.width + 12, h = 20;
+  const bx = lx - w / 2, by = ly - h / 2;
+  const isHover = hoveredLabel && hoveredLabel.polyIdx === polyIdx && hoveredLabel.edgeIndex === i;
+  ctx.fillStyle = isHover ? 'rgba(59, 130, 246, 0.95)' : 'rgba(15, 23, 42, 0.92)';
+  ctx.fillRect(bx, by, w, h);
+  ctx.strokeStyle = isHover ? '#60a5fa' : 'rgba(59, 130, 246, 0.5)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(bx, by, w, h);
+  ctx.fillStyle = isHover ? '#fff' : '#e2e8f0';
+  ctx.fillText(text, lx, ly);
+  labelRects.push({ x: bx, y: by, w, h, polyIdx, edgeIndex: i });
+}
+
+function drawAngleLabel(pts, i) {
+  const n = pts.length;
+  const prev = pts[(i - 1 + n) % n], curr = pts[i], next = pts[(i + 1) % n];
+  const v1x = prev.x - curr.x, v1y = prev.y - curr.y;
+  const v2x = next.x - curr.x, v2y = next.y - curr.y;
+  const dot = v1x * v2x + v1y * v2y;
+  const cross = v1x * v2y - v1y * v2x;
+  const angle = Math.atan2(Math.abs(cross), dot) * 180 / Math.PI;
+  const text = angle.toFixed(0) + '°';
+  const bx = (v1x + v2x), by = (v1y + v2y);
+  const bLen = Math.hypot(bx, by) || 1;
+  const screenCurr = worldToScreen(curr.x, curr.y);
+  const ox = screenCurr.x + (bx / bLen) * 20;
+  const oy = screenCurr.y + (by / bLen) * 20;
+  ctx.fillStyle = 'rgba(251, 191, 36, 0.95)';
+  ctx.fillText(text, ox, oy);
+}
+
+function updateSnapHint() {
+  const el = document.getElementById('snapHint');
+  if (mode === 'draw' && snapDirection) { el.style.display = 'block'; el.textContent = snapDirection; }
+  else el.style.display = 'none';
+}
+
+// ============================================================
+// HIT TESTING
+// ============================================================
+function findLabelAt(sx, sy) {
+  for (const r of labelRects) {
+    if (sx >= r.x && sx <= r.x + r.w && sy >= r.y && sy <= r.y + r.h) return { polyIdx: r.polyIdx, edgeIndex: r.edgeIndex };
+  }
+  return null;
+}
+
+// ============================================================
+// UI UPDATES
+// ============================================================
+function updateScaleDisplay() {
+  const s = getScale();
+  const visW = canvas.width / viewZoom * s;
+  const visH = canvas.height / viewZoom * s;
+  document.getElementById('scaleText').textContent = `1m = ${(1/s).toFixed(0)}px · vista ${visW.toFixed(1)}×${visH.toFixed(1)} m`;
+  document.getElementById('zoomDisplay').textContent = `Zoom: ${(viewZoom * 100).toFixed(0)}%`;
+  updateMapCssTransform();
+}
+
+function updateMapCssTransform() {
+  // Ya no usamos CSS transform en el mapa: pan/zoom se hacen en Leaflet directamente.
+  // Si el canvas tiene viewZoom != 1 (modo sin mapa), aplicarlo solo cuando no hay mapa.
+  const mapEl = document.getElementById('mapContainer');
+  if (!mapEl) return;
+  if (mapActive) {
+    mapEl.style.transform = '';
+  } else {
+    // Sin mapa: no aplica
+    mapEl.style.transform = '';
+  }
+}
+
+function updateStatusText() {
+  const el = document.getElementById('status');
+  const s = getScale();
+  if (mode === 'draw') {
+    el.textContent = `Dibujando · ${currentPoints.length} punto${currentPoints.length !== 1 ? 's' : ''} · dblclick cierra · Esc cancela`;
+    el.className = 'status drawing';
+    document.getElementById('btnCloseRoof').disabled = currentPoints.length < 3;
+  } else {
+    if (closedPolygons.length === 0) {
+      el.textContent = 'Sin cubiertas';
+      el.className = 'status';
+    } else {
+      let totalArea = 0;
+      for (const p of closedPolygons) totalArea += polygonArea(p.points) * s * s;
+      el.textContent = `${closedPolygons.length} cubierta${closedPolygons.length !== 1 ? 's' : ''} · ${totalArea.toFixed(2)} m²`;
+      el.className = 'status done';
+    }
+    document.getElementById('btnCloseRoof').disabled = true;
+  }
+}
+
+function updateResultsFromCurrentPanels() {
+  const validCount = panels.filter(p => !p.invalid).length;
+  const invalidCount = panels.length - validCount;
+  const scale = getScale();
+  const panelW = getPanelW(), panelH = getPanelH();
+  const totalPanelArea = validCount * panelW * panelH;
+  let totalRoofArea = 0;
+  for (const poly of closedPolygons) totalRoofArea += polygonArea(poly.points) * scale * scale;
+  const usage = totalRoofArea > 0 ? (totalPanelArea / totalRoofArea) * 100 : 0;
+  const totalKWp = (validCount * getPanelPower()) / 1000;
+  document.getElementById('panelCountValid').textContent = validCount;
+  document.getElementById('panelCountInvalid').textContent = invalidCount;
+  document.getElementById('invalidRow').style.display = invalidCount > 0 ? '' : 'none';
+  document.getElementById('power').textContent = totalKWp.toFixed(2) + ' kWp';
+  document.getElementById('roofArea').textContent = totalRoofArea.toFixed(2) + ' m²';
+  document.getElementById('usage').textContent = usage.toFixed(1) + '%';
+  document.getElementById('resultsSection').style.display = (panels.length > 0 || closedPolygons.length > 0) ? '' : 'none';
+  updateSelectionInfo();
+}
+
+function showHint(text, ms = 2000) {
+  const el = document.getElementById('globalHint');
+  el.textContent = text;
+  el.classList.add('visible');
+  clearTimeout(el._to);
+  el._to = setTimeout(() => el.classList.remove('visible'), ms);
+}
+
+// ============================================================
+// EVENT HANDLERS
+// ============================================================
+canvas.addEventListener('mousedown', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+
+  // Middle/right/shift+empty → pan
+  if (e.button === 1 || e.button === 2 ||
+      (e.button === 0 && e.shiftKey && mode === 'edit' && activeTool === 'select' && findPanelAt(sx, sy) < 0 && !hitRotationHandle(sx, sy) && !findLabelAt(sx, sy))) {
+    // This condition is actually conservative: in edit+select, shift+click on panel = add to selection (handled below)
+  }
+
+  if (e.button === 1 || e.button === 2) {
+    drag = { kind: 'pan', startScreen: { x: sx, y: sy } };
+    canvas.classList.add('panning');
+    e.preventDefault();
+    return;
+  }
+
+  // LEFT BUTTON
+  if (e.button !== 0) return;
+
+  if (mode === 'draw') {
+    // Drawing: clicks are handled on 'click' event for the vertex logic
+    // But we also allow pan via shift+drag in empty
+    if (e.shiftKey) {
+      drag = { kind: 'pan', startScreen: { x: sx, y: sy } };
+      canvas.classList.add('panning');
+      e.preventDefault();
+    }
+    return;
+  }
+
+  // EDIT MODE
+  const lbl = findLabelAt(sx, sy);
+  if (lbl && activeTool === 'select') {
+    // Opening an edge editor happens on click (not mousedown)
+    return;
+  }
+
+  const panelIdx = findPanelAt(sx, sy);
+
+  if (activeTool === 'select') {
+    // 1. Selection rotation handle has priority
+    if (hitSelectionRotationHandle(sx, sy)) {
+      const b = getSelectionBounds();
+      const pivot = { x: b.cx, y: b.cy };
+      const w = screenToWorld(sx, sy);
+      const startAngle = Math.atan2(w.y - pivot.y, w.x - pivot.x);
+      beginRotateSelection(pivot, startAngle);
+      canvas.classList.add('dragging-handle');
+      e.preventDefault();
+      return;
+    }
+
+    // 2. Click on a panel
+    if (panelIdx >= 0) {
+      const alreadySelected = selection.panels.has(panelIdx);
+      if (e.shiftKey || e.altKey) {
+        selectionToggle(panelIdx, e.shiftKey, e.altKey);
+      } else if (!alreadySelected) {
+        selection.panels.clear();
+        selection.polygons.clear();
+        selection.panels.add(panelIdx);
+        updateSelectionInfo();
+      }
+      render();
+      if (!e.shiftKey && !e.altKey && selection.panels.has(panelIdx)) {
+        const w = screenToWorld(sx, sy);
+        beginMoveSelection(w);
+        canvas.classList.add('panning');
+      }
+      e.preventDefault();
+      return;
+    }
+
+    // 3. Click inside a polygon (selects the roof)
+    const world = screenToWorld(sx, sy);
+    const polyIdx = findPolygonAt(world);
+    if (polyIdx >= 0) {
+      const alreadySelected = selection.polygons.has(polyIdx);
+      if (e.shiftKey || e.altKey) {
+        selectionTogglePolygon(polyIdx, e.shiftKey, e.altKey);
+      } else if (!alreadySelected) {
+        selection.panels.clear();
+        selection.polygons.clear();
+        selection.polygons.add(polyIdx);
+        updateSelectionInfo();
+      }
+      render();
+      if (!e.shiftKey && !e.altKey && selection.polygons.has(polyIdx)) {
+        beginMoveSelection(world);
+        canvas.classList.add('panning');
+      }
+      e.preventDefault();
+      return;
+    }
+
+    // 4. Empty area:
+    //    - Con mapa activo: drag en vacío = PAN del mapa (UX tipo Google Maps)
+    //    - Sin mapa: drag en vacío = box-select
+    //    - Shift+drag: box-select siempre (para que se pueda seleccionar sobre el mapa)
+    if (mapActive && !e.shiftKey && !e.altKey) {
+      drag = { kind: 'pan', startScreen: { x: sx, y: sy } };
+      canvas.classList.add('panning');
+      e.preventDefault();
+      return;
+    }
+    drag = { kind: 'boxSelect', startWorld: world, currentWorld: world, modifier: e.altKey ? 'remove' : 'replace' };
+    e.preventDefault();
+    return;
+  }
+
+  // addPanel: click places panel (handled in click event)
+});
+
+canvas.addEventListener('mousemove', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+  mouseScreen.x = sx; mouseScreen.y = sy;
+  // Keep mouseWorld fresh (used by pivot guide and other overlays)
+  { const w = screenToWorld(sx, sy); mouseWorld.x = w.x; mouseWorld.y = w.y; }
+
+  // Handle drag types
+  if (drag) {
+    if (drag.kind === 'pan') {
+      const dx = sx - drag.startScreen.x;
+      const dy = sy - drag.startScreen.y;
+      drag.startScreen = { x: sx, y: sy };
+      if (mapActive && map) {
+        // Pan del MAPA real en Leaflet (los puntos se reproyectarán solos en el evento 'move')
+        map.panBy([-dx, -dy], { animate: false, noMoveStart: true });
+      } else {
+        // Pan del canvas puro cuando no hay mapa
+        viewX += dx;
+        viewY += dy;
+        updateScaleDisplay();
+        render();
+      }
+      return;
+    }
+    if (drag.kind === 'boxSelect') {
+      drag.currentWorld = screenToWorld(sx, sy);
+      render();
+      return;
+    }
+    if (drag.kind === 'moveSelection') {
+      updateMoveSelection(screenToWorld(sx, sy));
+      render();
+      return;
+    }
+    if (drag.kind === 'rotateSelection') {
+      const w = screenToWorld(sx, sy);
+      const ang = Math.atan2(w.y - drag.pivot.y, w.x - drag.pivot.x);
+      updateRotateSelection(ang);
+      render();
+      return;
+    }
+    if (drag.kind === 'rotatePanel') {
+      const w = screenToWorld(sx, sy);
+      const ang = Math.atan2(w.y - drag.pivot.y, w.x - drag.pivot.x);
+      updateRotatePanel(ang);
+      render();
+      return;
+    }
+  }
+
+  // Update mouse world (with snap if drawing)
+  const worldRaw = screenToWorld(sx, sy);
+  const world = (mode === 'draw') ? applySnap(worldRaw) : worldRaw;
+  mouseWorld.x = world.x; mouseWorld.y = world.y;
+
+  const s = getScale();
+  document.getElementById('mousePos').textContent = `x: ${(world.x * s).toFixed(2)}m · y: ${(world.y * s).toFixed(2)}m`;
+
+  // Ghost panel update
+  if (mode === 'edit' && activeTool === 'addPanel') {
+    updateGhostPanel();
+    render();
+    return;
+  }
+
+  // Hover label detection
+  const prev = hoveredLabel;
+  hoveredLabel = findLabelAt(sx, sy);
+  if (mode === 'draw' || (prev && !hoveredLabel) || (!prev && hoveredLabel)) render();
+  else if (mode === 'draw' && currentPoints.length > 0) render();
+});
+
+canvas.addEventListener('mouseup', () => {
+  if (!drag) return;
+  if (drag.kind === 'pan') {
+    drag = null;
+    canvas.classList.remove('panning');
+    return;
+  }
+  if (drag.kind === 'boxSelect') {
+    const inside = panelsInBox(drag.startWorld, drag.currentWorld);
+    const sizeCheck = Math.abs(drag.currentWorld.x - drag.startWorld.x) + Math.abs(drag.currentWorld.y - drag.startWorld.y);
+    if (sizeCheck < 5 / viewZoom) {
+      // Treated as click
+      if (drag.modifier === 'replace') selectionClear();
+    } else {
+      if (drag.modifier === 'replace') { selection.panels.clear(); selection.polygons.clear(); }
+      for (const idx of inside) {
+        if (drag.modifier === 'remove') selection.panels.delete(idx);
+        else selection.panels.add(idx);
+      }
+      updateSelectionInfo();
+    }
+    drag = null;
+    render();
+    return;
+  }
+  if (drag.kind === 'moveSelection' || drag.kind === 'rotateSelection' || drag.kind === 'rotatePanel') {
+    commitDrag();
+    canvas.classList.remove('panning');
+    canvas.classList.remove('dragging-handle');
+    render();
+    return;
+  }
+});
+
+canvas.addEventListener('click', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+
+  // Drag consumed — don't process click
+  if (drag) return; // shouldn't happen as mouseup clears drag, but just in case
+
+  if (mode === 'draw') {
+    // Labels can be clicked to edit (even mid-drawing)
+    const lbl = findLabelAt(sx, sy);
+    if (lbl) { openEdgeEditor(lbl); return; }
+    // First-point click closes
+    if (currentPoints.length >= 3) {
+      const first = worldToScreen(currentPoints[0].x, currentPoints[0].y);
+      if (Math.hypot(sx - first.x, sy - first.y) < 10) { commitCurrentPolygon(); return; }
+    }
+    const w = screenToWorld(sx, sy);
+    const snapped = applySnap(w);
+    pushUndo();
+    stampLatLng(snapped);
+    currentPoints.push(snapped);
+    updateStatusText();
+    render();
+    return;
+  }
+
+  // EDIT MODE
+  if (activeTool === 'addPanel') {
+    if (!ghostPanel) { const w = screenToWorld(sx, sy); const p = createPanelAt(w.x, w.y); p.valid = isPanelPlacementValid(p, -1); ghostPanel = p; }
+    placeGhostPanel();
+    // Keep addPanel active for multiple placements
+    updateGhostPanel();
+    render();
+    return;
+  }
+
+  const lbl = findLabelAt(sx, sy);
+  if (lbl) { openEdgeEditor(lbl); return; }
+
+  // For select tool, clicks with no panel in empty area are handled by mouseup of boxSelect.
+  // (Mousedown starts boxSelect; if it was a tiny drag it treats as click and clears selection.)
+});
+
+canvas.addEventListener('dblclick', () => {
+  if (mode === 'draw' && currentPoints.length >= 3) commitCurrentPolygon();
+});
+
+canvas.addEventListener('contextmenu', (e) => { e.preventDefault(); });
+
+canvas.addEventListener('mouseleave', () => {
+  document.getElementById('snapHint').style.display = 'none';
+});
+
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+  if (mapActive && map) {
+    // Zoom del MAPA directamente (no CSS transform); setZoomAround mantiene el punto bajo el cursor fijo
+    const step = e.deltaY < 0 ? 0.5 : -0.5;
+    const newZoom = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), map.getZoom() + step));
+    map.setZoomAround(L.point(sx, sy), newZoom);
+    // El evento 'zoom' dispara syncPointsFromLatLng + render
+  } else {
+    // Sin mapa: zoom de canvas puro
+    const worldBefore = screenToWorld(sx, sy);
+    const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+    viewZoom = Math.max(0.05, Math.min(100, viewZoom * factor));
+    viewX = sx - worldBefore.x * viewZoom;
+    viewY = sy - worldBefore.y * viewZoom;
+    updateScaleDisplay();
+    render();
+  }
+}, { passive: false });
+
+// ============================================================
+// KEYBOARD
+// ============================================================
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Shift') shiftHeld = true;
+  if (e.key === 'Alt') altHeld = true;
+  if (e.key === 'Control' || e.key === 'Meta') ctrlHeld = true;
+
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
+
+  // Ctrl/Cmd+Z → undo
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) {
+    undo();
+    e.preventDefault();
+    return;
+  }
+
+  if (e.key === 'Escape') {
+    if (document.getElementById('memoriaOverlay').classList.contains('visible')) { closePreview(); return; }
+    if (document.getElementById('editModal').style.display === 'block') { closeModal(); return; }
+    if (compassDrag) { compassDrag = null; document.getElementById('compassWidget').classList.remove('dragging'); return; }
+    if (drag) { drag = null; canvas.classList.remove('panning', 'dragging-handle'); render(); return; }
+    if (mode === 'draw') { cancelDrawing(); return; }
+    if (activeTool !== 'select') { setTool('select'); return; }
+    if (selection.panels.size > 0) { selectionClear(); render(); return; }
+  }
+
+  if (e.key === 'v' || e.key === 'V') setTool('select');
+  if (e.key === 'p' || e.key === 'P') setTool('addPanel');
+  if (e.key === 'Delete' || e.key === 'Backspace') {
+    if (selection.panels.size > 0) { deleteSelectedPanels(); e.preventDefault(); }
+  }
+  if ((e.key === 'a' || e.key === 'A') && (e.ctrlKey || e.metaKey)) { selectAllPanels(); e.preventDefault(); render(); }
+  if (e.key === '+' || e.key === '=') zoomBy(1.2);
+  if (e.key === '-' || e.key === '_') zoomBy(1/1.2);
+  if (e.key === 'f' || e.key === 'F') fitToContent();
+  if (e.key === '0') resetView();
+});
+
+window.addEventListener('keyup', (e) => {
+  if (e.key === 'Shift') shiftHeld = false;
+  if (e.key === 'Alt') altHeld = false;
+  if (e.key === 'Control' || e.key === 'Meta') ctrlHeld = false;
+});
+
+function deleteSelectedPanels() {
+  if (selection.panels.size === 0 && selection.polygons.size === 0) return;
+  pushUndo();
+  let changed = false;
+  if (selection.panels.size > 0) {
+    const indices = [...selection.panels].sort((a, b) => b - a);
+    for (const idx of indices) panels.splice(idx, 1);
+    selection.panels.clear();
+    changed = true;
+  }
+  if (selection.polygons.size > 0) {
+    if (confirm(`¿Eliminar ${selection.polygons.size} cubierta(s) y los paneles contenidos?`)) {
+      const panelsToDelete = new Set();
+      for (const polyIdx of selection.polygons) {
+        for (const i of panelsInsidePolygon(polyIdx)) panelsToDelete.add(i);
+      }
+      const pIdx = [...panelsToDelete].sort((a, b) => b - a);
+      for (const idx of pIdx) panels.splice(idx, 1);
+      const polyIdx = [...selection.polygons].sort((a, b) => b - a);
+      for (const idx of polyIdx) closedPolygons.splice(idx, 1);
+      selection.polygons.clear();
+      changed = true;
+    }
+  }
+  if (changed) {
+    revalidateAllPanels();
+    updateResultsFromCurrentPanels();
+    updateStatusText();
+    render();
+  }
+}
+
+// ============================================================
+// EDGE EDITOR MODAL
+// ============================================================
+function openEdgeEditor(label) {
+  editingLabel = label;
+  const pts = label.polyIdx === -1 ? currentPoints : closedPolygons[label.polyIdx].points;
+  const i = label.edgeIndex, j = (i + 1) % pts.length;
+  const dx = pts[j].x - pts[i].x, dy = pts[j].y - pts[i].y;
+  const lenM = Math.hypot(dx, dy) * getScale();
+  const input = document.getElementById('editLengthInput');
+  input.value = lenM.toFixed(2);
+  document.getElementById('editModal').style.display = 'block';
+  document.getElementById('backdrop').style.display = 'block';
+  setTimeout(() => { input.focus(); input.select(); }, 10);
+}
+
+function closeModal() {
+  document.getElementById('editModal').style.display = 'none';
+  document.getElementById('backdrop').style.display = 'none';
+  editingLabel = null;
+}
+
+function applyEdgeEdit() {
+  if (!editingLabel) return;
+  const newLenM = parseFloat(document.getElementById('editLengthInput').value);
+  if (!(newLenM > 0)) { alert('Longitud no válida'); return; }
+  pushUndo();
+  const scale = getScale();
+  const newLenPx = newLenM / scale;
+  const pts = editingLabel.polyIdx === -1 ? currentPoints : closedPolygons[editingLabel.polyIdx].points;
+  const i = editingLabel.edgeIndex, j = (i + 1) % pts.length;
+  const dx = pts[j].x - pts[i].x, dy = pts[j].y - pts[i].y;
+  const curLen = Math.hypot(dx, dy) || 1;
+  const ratio = newLenPx / curLen;
+  pts[j].x = pts[i].x + dx * ratio;
+  pts[j].y = pts[i].y + dy * ratio;
+  stampLatLng(pts[j]);
+  if (editingLabel.polyIdx >= 0) {
+    const poly = closedPolygons[editingLabel.polyIdx];
+    poly.insetPolygon = insetPolygonCompute(poly.points, getEdgeMargin() / scale);
+    revalidateAllPanels();
+    updateResultsFromCurrentPanels();
+  }
+  closeModal();
+  updateStatusText();
+  render();
+}
+
+document.getElementById('editApply').addEventListener('click', applyEdgeEdit);
+document.getElementById('editCancel').addEventListener('click', closeModal);
+document.getElementById('backdrop').addEventListener('click', closeModal);
+document.getElementById('editLengthInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') applyEdgeEdit();
+  if (e.key === 'Escape') closeModal();
+});
+
+// ============================================================
+// VIEW CONTROLS
+// ============================================================
+function zoomBy(factor) {
+  const cx = canvas.width / 2, cy = canvas.height / 2;
+  const worldBefore = screenToWorld(cx, cy);
+  viewZoom = Math.max(0.05, Math.min(100, viewZoom * factor));
+  viewX = cx - worldBefore.x * viewZoom;
+  viewY = cy - worldBefore.y * viewZoom;
+  updateScaleDisplay();
+  render();
+}
+
+function fitToContent() {
+  const allPoints = [...currentPoints];
+  for (const p of closedPolygons) allPoints.push(...p.points);
+  for (const p of panels) allPoints.push(...p.corners);
+  if (allPoints.length < 2) { resetView(); return; }
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const p of allPoints) {
+    if (p.x < minX) minX = p.x; if (p.y < minY) minY = p.y;
+    if (p.x > maxX) maxX = p.x; if (p.y > maxY) maxY = p.y;
+  }
+  const w = maxX - minX, h = maxY - minY;
+  const pad = 60;
+  const zoomX = (canvas.width - pad * 2) / (w || 1);
+  const zoomY = (canvas.height - pad * 2) / (h || 1);
+  viewZoom = Math.max(0.05, Math.min(100, Math.min(zoomX, zoomY)));
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+  viewX = canvas.width / 2 - cx * viewZoom;
+  viewY = canvas.height / 2 - cy * viewZoom;
+  updateScaleDisplay();
+  render();
+}
+
+function resetView() { viewZoom = 1; viewX = 0; viewY = 0; updateScaleDisplay(); render(); }
+
+document.getElementById('btnZoomIn').addEventListener('click', () => zoomBy(1.25));
+document.getElementById('btnZoomOut').addEventListener('click', () => zoomBy(1/1.25));
+document.getElementById('btnFit').addEventListener('click', fitToContent);
+document.getElementById('btnResetView').addEventListener('click', resetView);
+
+// ============================================================
+// SIDEBAR BUTTONS
+// ============================================================
+document.getElementById('btnNewRoof').addEventListener('click', startDrawing);
+document.getElementById('btnCloseRoof').addEventListener('click', () => {
+  if (currentPoints.length >= 3) commitCurrentPolygon();
+});
+document.getElementById('btnUndo').addEventListener('click', undo);
+document.getElementById('btnResetAll').addEventListener('click', () => {
+  if (!confirm('⚠️ Esto borrará TODO:\n• Cubiertas y paneles\n• Datos de memoria técnica\n• Mapa cargado\n• Historial de undo\n\nLuego se recarga la página con caché limpio. ¿Continuar?')) return;
+  try { localStorage.clear(); } catch (e) {}
+  try { sessionStorage.clear(); } catch (e) {}
+  // Query string con timestamp para evitar caché del navegador
+  const url = location.pathname + '?t=' + Date.now();
+  location.replace(url);
+});
+
+document.getElementById('btnClear').addEventListener('click', () => {
+  if (!confirm('¿Borrar todas las cubiertas y paneles?')) return;
+  pushUndo();
+  currentPoints = []; closedPolygons = []; panels = [];
+  selectionClear();
+  setMode('edit');
+  setTool('select');
+  updateResultsFromCurrentPanels();
+  updateStatusText();
+  render();
+});
+
+document.getElementById('btnOptimize').addEventListener('click', async () => {
+  if (closedPolygons.length === 0) { alert('Dibuja y cierra al menos una cubierta antes de optimizar.'); return; }
+  const partial = selection.polygons.size > 0;
+  const targetPolyIndices = partial ? [...selection.polygons] : closedPolygons.map((_, i) => i);
+  pushUndo();
+  document.getElementById('loader').style.display = 'block';
+  await new Promise(r => setTimeout(r, 50));
+  try {
+    const scale = getScale();
+    const panelW = getPanelW(), panelH = getPanelH();
+    const gap = getGap(), margin = getEdgeMargin();
+    const optMode = getOptMode();
+    const northDeg = getNorthAngleDeg();
+    const tolDeg = getSouthTolerance();
+    const targetPolys = targetPolyIndices.map(i => closedPolygons[i]);
+    if (partial) {
+      // Remove panels whose centroid is inside any target polygon
+      panels = panels.filter(p => {
+        const c = p.corners;
+        const cx = (c[0].x+c[1].x+c[2].x+c[3].x)/4;
+        const cy = (c[0].y+c[1].y+c[2].y+c[3].y)/4;
+        return !targetPolys.some(poly => pointInPolygon({x:cx,y:cy}, poly.points));
+      });
+    } else {
+      panels = [];
+    }
+    for (const poly of targetPolys) {
+      poly.insetPolygon = insetPolygonCompute(poly.points, margin / scale);
+      const result = optimizePolygon(poly.points, scale, panelW, panelH, gap, margin, optMode, northDeg, tolDeg);
+      for (const p of result.panels) panels.push({ corners: p.corners, invalid: false });
+    }
+    // Anotar lat/lng en todos los paneles nuevos
+    for (const p of panels) stampLatLngAll(p.corners);
+    selectionClear();
+    revalidateAllPanels();
+    updateResultsFromCurrentPanels();
+    render();
+    showHint(partial ? '✓ Recalculadas cubiertas seleccionadas' : '✓ Optimización completada');
+  } finally {
+    document.getElementById('loader').style.display = 'none';
+  }
+});
+
+// ============================================================
+// FLOATING TOOLBAR
+// ============================================================
+document.querySelectorAll('#floatingToolbar button[data-tool]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (mode === 'draw') cancelDrawing();
+    setTool(btn.dataset.tool);
+  });
+});
+document.getElementById('btnDeleteSelection').addEventListener('click', () => {
+  if (selection.panels.size > 0) deleteSelectedPanels();
+});
+
+// ============================================================
+// INPUT LISTENERS
+// ============================================================
+['scale', 'gridSize', 'panelW', 'panelH', 'gap', 'edgeMargin', 'panelPower', 'snapThreshold', 'northAngle', 'southTolerance', 'optMode'].forEach(id => {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener('input', () => {
+    updateScaleDisplay();
+    updateStatusText();
+    // Recompute insets in case margin changed
+    const marginPx = getEdgeMargin() / getScale();
+    for (const poly of closedPolygons) poly.insetPolygon = insetPolygonCompute(poly.points, marginPx);
+    revalidateAllPanels();
+    updateResultsFromCurrentPanels();
+    drawCompassWidget();
+    render();
+  });
+});
+
+// ============================================================
+// COMPASS DRAG
+// ============================================================
+const compassEl = document.getElementById('compassWidget');
+compassEl.addEventListener('mousedown', (e) => {
+  const rect = compassEl.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const startMouseAngle = Math.atan2(e.clientY - cy, e.clientX - cx);
+  const startNorthDeg = getNorthAngleDeg();
+  compassDrag = { startMouseAngle, startNorthDeg, center: { x: cx, y: cy } };
+  compassEl.classList.add('dragging');
+  e.preventDefault();
+});
+window.addEventListener('mousemove', (e) => {
+  if (!compassDrag) return;
+  const { startMouseAngle, startNorthDeg, center } = compassDrag;
+  const angle = Math.atan2(e.clientY - center.y, e.clientX - center.x);
+  let deltaDeg = (angle - startMouseAngle) * 180 / Math.PI;
+  let newDeg = startNorthDeg + deltaDeg;
+  // Normalize -180..180
+  while (newDeg > 180) newDeg -= 360;
+  while (newDeg < -180) newDeg += 360;
+  document.getElementById('northAngle').value = newDeg.toFixed(1);
+  drawCompassWidget();
+});
+window.addEventListener('mouseup', () => {
+  if (compassDrag) { compassDrag = null; compassEl.classList.remove('dragging'); }
+});
+
+// ============================================================
+// MAP
+// ============================================================
+function initMap() {
+  if (map) return;
+  map = L.map('mapContainer', {
+    zoomControl: false, attributionControl: true, preferCanvas: true,
+    minZoom: 2, maxZoom: 24, zoomSnap: 0.25, zoomDelta: 0.5, wheelPxPerZoomLevel: 80
+  }).setView([40.4168, -3.7038], 6);
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 24, maxNativeZoom: 19, attribution: 'Tiles © Esri, Maxar'
+  }).addTo(map);
+  // Cuando el mapa se mueve/zoomea: reproyectar todos los polígonos y paneles desde su lat/lng
+  map.on('move zoom viewreset', () => {
+    syncPointsFromLatLng();
+    updateScaleFromMap();
+    render();
+  });
+}
+
+// Re-proyectar los puntos que tengan lat/lng (source of truth) a coords de canvas
+function syncPointsFromLatLng() {
+  if (!map || !mapActive) return;
+  const upd = p => {
+    if (p.lat != null && p.lng != null) {
+      const cp = map.latLngToContainerPoint(L.latLng(p.lat, p.lng));
+      p.x = cp.x; p.y = cp.y;
+    }
+  };
+  for (const poly of closedPolygons) poly.points.forEach(upd);
+  for (const panel of panels) panel.corners.forEach(upd);
+  currentPoints.forEach(upd);
+  // Recomputar insets de polígonos cerrados en las nuevas coords
+  const marginPx = getEdgeMargin() / getScale();
+  for (const poly of closedPolygons) {
+    if (poly.points.length >= 3) poly.insetPolygon = insetPolygonCompute(poly.points, marginPx);
+  }
+}
+
+// Anota lat/lng en un punto (objeto {x,y}) usando el estado actual del mapa
+function stampLatLng(p) {
+  if (!map || !mapActive) return;
+  try {
+    const ll = map.containerPointToLatLng(L.point(p.x, p.y));
+    if (ll) { p.lat = ll.lat; p.lng = ll.lng; }
+  } catch (e) {}
+}
+function stampLatLngAll(points) {
+  for (const p of points) stampLatLng(p);
+}
+
+async function searchAddress() {
+  const q = document.getElementById('addressInput').value.trim();
+  if (!q) return;
+  const status = document.getElementById('mapStatus');
+  status.textContent = 'Buscando...';
+  let lat, lon, label;
+  const mm = q.match(/^\s*(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)\s*$/);
+  if (mm) { lat = parseFloat(mm[1]); lon = parseFloat(mm[2]); label = `${lat.toFixed(5)}, ${lon.toFixed(5)}`; }
+  else {
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`;
+      const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+      const data = await res.json();
+      if (!data || data.length === 0) { status.textContent = '❌ Sin resultados'; return; }
+      lat = parseFloat(data[0].lat); lon = parseFloat(data[0].lon); label = data[0].display_name;
+    } catch (e) { status.textContent = '❌ Error de red'; return; }
+  }
+  showMap();
+  map.setView([lat, lon], 21);
+  status.textContent = '📍 ' + (label.length > 50 ? label.slice(0, 50) + '…' : label);
+  // Inicializar escala a partir del zoom actual del mapa
+  setTimeout(() => { if (map) updateScaleFromMap(); }, 500);
+}
+
+function updateScaleFromMap() {
+  if (!map || canvas.height <= 0) return;
+  try {
+    const p1 = map.containerPointToLatLng(L.point(0, canvas.height / 2));
+    const p2 = map.containerPointToLatLng(L.point(100, canvas.height / 2));
+    const mPerPx = p1.distanceTo(p2) / 100;
+    document.getElementById('scale').value = mPerPx.toPrecision(4);
+  } catch (e) {}
+}
+
+function showMap() {
+  mapActive = true;
+  mapLocked = true; // siempre "lockeado" conceptualmente: canvas interactivo sobre mapa
+  document.getElementById('mapContainer').classList.add('visible');
+  document.getElementById('canvasArea').classList.add('map-mode');
+  document.getElementById('mapHint').classList.remove('visible');
+  initMap();
+  // Desactivar la interacción nativa de Leaflet: el canvas la hace y la reenvía
+  if (map) {
+    try {
+      map.dragging.disable();
+      map.touchZoom.disable();
+      map.doubleClickZoom.disable();
+      map.scrollWheelZoom.disable();
+      map.boxZoom.disable();
+      if (map.keyboard) map.keyboard.disable();
+      if (map.zoomControl) map.zoomControl.remove();
+    } catch (e) {}
+  }
+  setTimeout(() => { if (map) { map.invalidateSize(); updateScaleFromMap(); } }, 60);
+  render();
+}
+
+function lockMap() {
+  if (!map) return;
+  const cyPx = canvas.height / 2;
+  const p1 = map.containerPointToLatLng(L.point(0, cyPx));
+  const p2 = map.containerPointToLatLng(L.point(100, cyPx));
+  const mPerPx = p1.distanceTo(p2) / 100;
+
+  const oldScale = getScale();
+  const newScale = mPerPx;
+  const hasDrawing = closedPolygons.length > 0 || currentPoints.length > 0 || panels.length > 0;
+  if (hasDrawing && Math.abs(newScale - oldScale) > 1e-9) {
+    pushUndo();
+    const ratio = oldScale / newScale;
+    const allPts = [...currentPoints];
+    for (const poly of closedPolygons) allPts.push(...poly.points);
+    let cx = 0, cy = 0;
+    for (const p of allPts) { cx += p.x; cy += p.y; }
+    if (allPts.length > 0) { cx /= allPts.length; cy /= allPts.length; }
+    // Escalar en sitio alrededor del centroide (no reposicionar a canvas center)
+    // para no romper la correspondencia visual entre polígono y mapa
+    const transform = p => ({
+      x: cx + (p.x - cx) * ratio,
+      y: cy + (p.y - cy) * ratio
+    });
+    currentPoints = currentPoints.map(transform);
+    for (const poly of closedPolygons) poly.points = poly.points.map(transform);
+    panels = panels.map(p => ({ corners: p.corners.map(transform), invalid: p.invalid }));
+    showHint(`↔️ Reescalado ×${ratio.toFixed(2)}`);
+  }
+
+  // Anchor inmutable para conversión world→latLng (independiente del estado Leaflet posterior)
+  memoriaMapAnchor = {
+    latLng: { lat: map.getCenter().lat, lng: map.getCenter().lng },
+    zoom: map.getZoom(),
+    canvasCenter: { x: canvas.width / 2, y: canvas.height / 2 }
+  };
+
+  document.getElementById('scale').value = newScale.toPrecision(4);
+  map.dragging.disable(); map.touchZoom.disable(); map.doubleClickZoom.disable();
+  map.scrollWheelZoom.disable(); map.boxZoom.disable();
+  if (map.keyboard) map.keyboard.disable();
+  if (map.zoomControl) map.zoomControl.remove();
+
+  mapLocked = true;
+  document.getElementById('canvasArea').classList.remove('map-unlocked');
+  document.getElementById('mapHint').classList.remove('visible');
+  document.getElementById('btnLockMap').style.display = 'none';
+  document.getElementById('mapUnlockRow').style.display = 'flex';
+  document.getElementById('mapStatus').textContent = `🔒 Fijado · 1m = ${(1/mPerPx).toFixed(1)}px`;
+  document.getElementById('northAngle').value = 0;
+  drawCompassWidget();
+  viewZoom = 1; viewX = 0; viewY = 0;
+  updateScaleDisplay();
+  const marginPx = getEdgeMargin() / getScale();
+  for (const poly of closedPolygons) poly.insetPolygon = insetPolygonCompute(poly.points, marginPx);
+  revalidateAllPanels();
+  updateResultsFromCurrentPanels();
+  render();
+}
+
+function unlockMap() {
+  if (!map) return;
+  if (closedPolygons.length > 0 || currentPoints.length > 0) {
+    if (!confirm('Si mueves el mapa, el dibujo puede desalinearse. ¿Continuar?')) return;
+  }
+  map.dragging.enable(); map.touchZoom.enable(); map.doubleClickZoom.enable();
+  map.scrollWheelZoom.enable(); map.boxZoom.enable();
+  if (map.keyboard) map.keyboard.enable();
+  L.control.zoom().addTo(map);
+  mapLocked = false;
+  document.getElementById('canvasArea').classList.add('map-unlocked');
+  document.getElementById('mapHint').classList.add('visible');
+  document.getElementById('btnLockMap').style.display = '';
+  document.getElementById('mapUnlockRow').style.display = 'none';
+  document.getElementById('mapStatus').textContent = '🔓 Ajusta y vuelve a fijar';
+}
+
+function removeMap() {
+  if (map) { try { map.remove(); } catch (e) {} map = null; }
+  mapActive = false; mapLocked = false;
+  memoriaMapAnchor = null;
+  document.getElementById('mapContainer').classList.remove('visible');
+  document.getElementById('canvasArea').classList.remove('map-mode', 'map-unlocked');
+  document.getElementById('mapHint').classList.remove('visible');
+  document.getElementById('btnLockMap').style.display = '';
+  document.getElementById('btnLockMap').disabled = true;
+  document.getElementById('mapUnlockRow').style.display = 'none';
+  document.getElementById('mapStatus').textContent = 'Sin mapa · usa la cuadrícula';
+  render();
+}
+
+document.getElementById('btnSearch').addEventListener('click', searchAddress);
+document.getElementById('btnLockMap').addEventListener('click', lockMap);
+document.getElementById('btnUnlockMap').addEventListener('click', unlockMap);
+document.getElementById('btnRemoveMap').addEventListener('click', removeMap);
+document.getElementById('addressInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') searchAddress();
+});
+
+// ============================================================
+// RESIZE
+// ============================================================
+function resizeCanvas() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  canvas.width = rect.width;
+  canvas.height = rect.height;
+  if (map) map.invalidateSize();
+  updateScaleDisplay();
+  render();
+}
+window.addEventListener('resize', resizeCanvas);
+
+// ============================================================
+// MEMORIA TÉCNICA
+// ============================================================
+
+let memoriaData = {
+  proyecto: { titulo: '', fecha: '', nPlano: '1' },
+  promotor: { nombre: '', dni: '', direccion: '', municipio: '', provincia: '', cp: '', email: '', tel: '' },
+  obra: { direccion: '', refCatastral: '', municipio: '', provincia: '' },
+  instalador: { empresa: '', nIBTE: '', categoria: 'Básica', tecnico: '', titulacion: '', colegiado: '' },
+  instalacion: {
+    nModulos: 0, modeloModulo: '', pModuloWp: 450,
+    nStrings: 1, modulosPorString: 0,
+    inversorModelo: '', inversorPnW: 5000, inversorTipo: 'string',
+    fusibleDC_A: 15, spdDC: true,
+    magneto_A: 25, diferencial_mA: 30, spdAC: true,
+    contadorModelo: '', contadorBidireccional: true, excedentes: true
+  },
+  cubierta: { pendienteDeg: 30, alturaCantoPanel_cm: 8, material: 'teja' }
+};
+const MEMORIA_STORAGE_KEY = 'memoriaDataV1';
+const PLANO_LIST = [
+  { id: 1, type: 'situacion',     nombre: 'Situación',              escala: '1:10.000' },
+  { id: 2, type: 'emplazamiento', nombre: 'Emplazamiento',          escala: '1:500' },
+  { id: 3, type: 'catastral',     nombre: 'Emplazamiento catastral', escala: '1:500' },
+  { id: 4, type: 'unifilar',      nombre: 'Esquema unifilar',       escala: '-' },
+  { id: 5, type: 'planta',        nombre: 'Planta de cubierta',     escala: '1:100' },
+  { id: 8, type: 'alzado',        nombre: 'Alzado / sección',       escala: '1:50' }
+];
+const MEMORIA_FIELDS = [
+  ['mem_titulo', 'proyecto.titulo'], ['mem_fecha', 'proyecto.fecha'], ['mem_nPlano', 'proyecto.nPlano'],
+  ['mem_promoNombre', 'promotor.nombre'], ['mem_promoDni', 'promotor.dni'], ['mem_promoDir', 'promotor.direccion'],
+  ['mem_promoMuni', 'promotor.municipio'], ['mem_promoProv', 'promotor.provincia'], ['mem_promoCP', 'promotor.cp'],
+  ['mem_promoEmail', 'promotor.email'], ['mem_promoTel', 'promotor.tel'],
+  ['mem_obraDir', 'obra.direccion'], ['mem_obraRefCat', 'obra.refCatastral'],
+  ['mem_obraMuni', 'obra.municipio'], ['mem_obraProv', 'obra.provincia'],
+  ['mem_instalEmpresa', 'instalador.empresa'], ['mem_instalIBTE', 'instalador.nIBTE'],
+  ['mem_instalCat', 'instalador.categoria'], ['mem_instalTec', 'instalador.tecnico'],
+  ['mem_instalTit', 'instalador.titulacion'], ['mem_instalCol', 'instalador.colegiado'],
+  ['mem_insN', 'instalacion.nModulos'], ['mem_insModMod', 'instalacion.modeloModulo'],
+  ['mem_insPMod', 'instalacion.pModuloWp'], ['mem_insStrings', 'instalacion.nStrings'],
+  ['mem_insModPerStr', 'instalacion.modulosPorString'], ['mem_insInvMod', 'instalacion.inversorModelo'],
+  ['mem_insInvPn', 'instalacion.inversorPnW'], ['mem_insInvTipo', 'instalacion.inversorTipo'],
+  ['mem_insFusDC', 'instalacion.fusibleDC_A'], ['mem_insSpdDC', 'instalacion.spdDC'],
+  ['mem_insMagAC', 'instalacion.magneto_A'], ['mem_insDifAC', 'instalacion.diferencial_mA'],
+  ['mem_insSpdAC', 'instalacion.spdAC'], ['mem_insCont', 'instalacion.contadorModelo'],
+  ['mem_insContBi', 'instalacion.contadorBidireccional'], ['mem_insExc', 'instalacion.excedentes'],
+  ['mem_cubPendiente', 'cubierta.pendienteDeg'], ['mem_cubAltura', 'cubierta.alturaCantoPanel_cm'],
+  ['mem_cubMaterial', 'cubierta.material']
+];
+
+function memGetDeep(obj, path) { return path.split('.').reduce((o, k) => o && o[k], obj); }
+function memSetDeep(obj, path, val) {
+  const keys = path.split('.');
+  let o = obj;
+  for (let i = 0; i < keys.length - 1; i++) { o = o[keys[i]] || (o[keys[i]] = {}); }
+  o[keys[keys.length - 1]] = val;
+}
+
+function loadMemoriaFromStorage() {
+  try {
+    const raw = localStorage.getItem(MEMORIA_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      Object.assign(memoriaData.proyecto, parsed.proyecto || {});
+      Object.assign(memoriaData.promotor, parsed.promotor || {});
+      Object.assign(memoriaData.obra, parsed.obra || {});
+      Object.assign(memoriaData.instalador, parsed.instalador || {});
+      Object.assign(memoriaData.instalacion, parsed.instalacion || {});
+      Object.assign(memoriaData.cubierta, parsed.cubierta || {});
+    }
+  } catch (e) { console.warn('load memoria', e); }
+}
+function saveMemoriaToStorage() {
+  try { localStorage.setItem(MEMORIA_STORAGE_KEY, JSON.stringify(memoriaData)); } catch (e) {}
+}
+function applyMemoriaToUI() {
+  for (const [id, path] of MEMORIA_FIELDS) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    const val = memGetDeep(memoriaData, path);
+    if (el.type === 'checkbox') el.checked = !!val;
+    else el.value = val == null ? '' : val;
+  }
+}
+function readMemoriaFromUI() {
+  for (const [id, path] of MEMORIA_FIELDS) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    let val;
+    if (el.type === 'checkbox') val = el.checked;
+    else if (el.type === 'number') val = parseFloat(el.value) || 0;
+    else val = el.value;
+    memSetDeep(memoriaData, path, val);
+  }
+  saveMemoriaToStorage();
+}
+function bindMemoriaInputs() {
+  for (const [id] of MEMORIA_FIELDS) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.addEventListener('input', readMemoriaFromUI);
+    el.addEventListener('change', readMemoriaFromUI);
+  }
+}
+function autofillMemoria() {
+  const validPanels = panels.filter(p => !p.invalid);
+  memoriaData.instalacion.nModulos = validPanels.length;
+  memoriaData.instalacion.pModuloWp = getPanelPower();
+  if (memoriaData.instalacion.nModulos > 0 && memoriaData.instalacion.nStrings > 0) {
+    memoriaData.instalacion.modulosPorString = Math.ceil(memoriaData.instalacion.nModulos / memoriaData.instalacion.nStrings);
+  }
+  const totalWp = validPanels.length * getPanelPower();
+  if (totalWp > 0 && !memoriaData.instalacion.inversorPnW) {
+    memoriaData.instalacion.inversorPnW = Math.round(totalWp * 0.9 / 100) * 100;
+  }
+  if (!memoriaData.proyecto.fecha) memoriaData.proyecto.fecha = new Date().toISOString().slice(0, 10);
+  if (!memoriaData.proyecto.titulo) memoriaData.proyecto.titulo = `Instalación FV ${totalWp.toFixed(0)} Wp autoconsumo`;
+  applyMemoriaToUI();
+  saveMemoriaToStorage();
+  showHint('✓ Datos auto-rellenados desde el dibujo');
+}
+
+// --- Utilidades de dibujo reutilizadas ---
+function drawCajetin(ctx, x, y, w, h, numPlano, escalaTxt, tituloPlano) {
+  const m = memoriaData;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(x, y, w, h);
+  const rows = [
+    ['Proyecto', m.proyecto.titulo || '-'],
+    ['Promotor', m.promotor.nombre || '-'],
+    ['Obra', m.obra.direccion || '-'],
+    ['Ref. catastral', m.obra.refCatastral || '-'],
+    ['Municipio', m.obra.municipio || '-'],
+    ['Instalador', m.instalador.empresa || '-'],
+    ['Nº IBTE', m.instalador.nIBTE || '-'],
+    ['Técnico', m.instalador.tecnico || '-'],
+    ['Fecha', m.proyecto.fecha || '-'],
+    ['Escala', escalaTxt],
+    ['Plano nº', String(numPlano)],
+    ['Título', tituloPlano]
+  ];
+  const rowH = h / rows.length;
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < rows.length; i++) {
+    const ry = y + i * rowH + rowH / 2;
+    ctx.strokeStyle = '#bbb';
+    ctx.lineWidth = 0.5;
+    ctx.beginPath();
+    ctx.moveTo(x, y + (i + 1) * rowH);
+    ctx.lineTo(x + w, y + (i + 1) * rowH);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x + w * 0.35, y + i * rowH);
+    ctx.lineTo(x + w * 0.35, y + (i + 1) * rowH);
+    ctx.stroke();
+    ctx.font = 'bold 10px sans-serif';
+    ctx.fillStyle = '#374151';
+    ctx.textAlign = 'left';
+    ctx.fillText(rows[i][0], x + 6, ry);
+    ctx.font = '10px sans-serif';
+    ctx.fillStyle = '#000';
+    ctx.fillText(String(rows[i][1]).substring(0, 45), x + w * 0.35 + 6, ry);
+  }
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(x, y, w, h);
+}
+
+function drawNorthArrow(ctx, cx, cy, r) {
+  const northDeg = getNorthAngleDeg();
+  const n = northDeg * Math.PI / 180;
+  const nx = Math.sin(n), ny = -Math.cos(n);
+  ctx.save();
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = '#ef4444';
+  ctx.beginPath();
+  ctx.moveTo(cx + nx * r * 0.85, cy + ny * r * 0.85);
+  ctx.lineTo(cx - ny * r * 0.18, cy + nx * r * 0.18);
+  ctx.lineTo(cx + ny * r * 0.18, cy - nx * r * 0.18);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#444';
+  ctx.beginPath();
+  ctx.moveTo(cx - nx * r * 0.85, cy - ny * r * 0.85);
+  ctx.lineTo(cx - ny * r * 0.18, cy + nx * r * 0.18);
+  ctx.lineTo(cx + ny * r * 0.18, cy - nx * r * 0.18);
+  ctx.closePath();
+  ctx.fill();
+  ctx.font = 'bold 11px sans-serif';
+  ctx.fillStyle = '#000';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('N', cx + nx * (r + 10), cy + ny * (r + 10));
+  ctx.restore();
+}
+
+function drawScaleBar(ctx, x, y, pxPerMeter) {
+  const barMeters = 5;
+  const barPx = barMeters * pxPerMeter;
+  ctx.save();
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(x, y); ctx.lineTo(x + barPx, y);
+  ctx.moveTo(x, y - 5); ctx.lineTo(x, y + 5);
+  ctx.moveTo(x + barPx, y - 5); ctx.lineTo(x + barPx, y + 5);
+  ctx.moveTo(x + barPx / 2, y - 3); ctx.lineTo(x + barPx / 2, y + 3);
+  ctx.stroke();
+  ctx.fillStyle = '#000';
+  ctx.font = '11px sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  ctx.fillText('0', x, y + 6);
+  ctx.fillText(barMeters + ' m', x + barPx, y + 6);
+  ctx.restore();
+}
+
+// --- Plano 4: planta de cubierta ---
+async function capturarPlano4() {
+  const W = 1684, H = 1190; // A3 landscape at ~150dpi
+  const off = document.createElement('canvas');
+  off.width = W; off.height = H;
+  const c = off.getContext('2d');
+  c.fillStyle = '#fff'; c.fillRect(0, 0, W, H);
+
+  const allPts = [];
+  for (const poly of closedPolygons) allPts.push(...poly.points);
+  for (const p of panels) allPts.push(...p.corners);
+
+  const cajetinW = 380, cajetinH = 320;
+  const pad = 60;
+  const leyendaH = 80;
+
+  if (allPts.length > 0) {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const p of allPts) { minX = Math.min(minX, p.x); minY = Math.min(minY, p.y); maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y); }
+    const cw = maxX - minX, ch = maxY - minY;
+    const availW = W - pad * 2 - cajetinW - 40;
+    const availH = H - pad * 2 - leyendaH;
+    const zF = Math.min(availW / Math.max(cw, 1), availH / Math.max(ch, 1));
+    const offX = pad + (availW - cw * zF) / 2 - minX * zF;
+    const offY = pad + (availH - ch * zF) / 2 - minY * zF;
+    const T = p => ({ x: p.x * zF + offX, y: p.y * zF + offY });
+    const scale = getScale();
+    const pxPerMeter = zF / scale;
+
+    // Cubiertas
+    for (const poly of closedPolygons) {
+      c.beginPath();
+      poly.points.forEach((p, i) => { const s = T(p); if (i === 0) c.moveTo(s.x, s.y); else c.lineTo(s.x, s.y); });
+      c.closePath();
+      c.fillStyle = 'rgba(219, 234, 254, 0.5)';
+      c.fill();
+      c.strokeStyle = '#1e3a8a';
+      c.lineWidth = 2.5;
+      c.stroke();
+      if (poly.insetPolygon) {
+        c.strokeStyle = 'rgba(16, 185, 129, 0.6)';
+        c.setLineDash([5, 5]);
+        c.lineWidth = 1;
+        c.beginPath();
+        poly.insetPolygon.forEach((p, i) => { const s = T(p); if (i === 0) c.moveTo(s.x, s.y); else c.lineTo(s.x, s.y); });
+        c.closePath(); c.stroke();
+        c.setLineDash([]);
+      }
+    }
+
+    // Paneles con numeración
+    c.lineWidth = 1;
+    for (let i = 0; i < panels.length; i++) {
+      const panel = panels[i];
+      const cr = panel.corners.map(T);
+      c.fillStyle = panel.invalid ? 'rgba(252, 165, 165, 0.8)' : 'rgba(251, 191, 36, 0.75)';
+      c.strokeStyle = panel.invalid ? '#dc2626' : '#b45309';
+      c.beginPath();
+      c.moveTo(cr[0].x, cr[0].y);
+      for (let j = 1; j < cr.length; j++) c.lineTo(cr[j].x, cr[j].y);
+      c.closePath();
+      c.fill(); c.stroke();
+      const cx = (cr[0].x + cr[1].x + cr[2].x + cr[3].x) / 4;
+      const cy = (cr[0].y + cr[1].y + cr[2].y + cr[3].y) / 4;
+      const fs = Math.max(9, Math.min(18, pxPerMeter * 0.25));
+      c.font = `bold ${fs}px sans-serif`;
+      c.fillStyle = '#000';
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(String(i + 1), cx, cy);
+    }
+
+    // Cotas en cubiertas
+    c.font = 'bold 11px sans-serif';
+    for (const poly of closedPolygons) {
+      for (let i = 0; i < poly.points.length; i++) {
+        const j = (i + 1) % poly.points.length;
+        const p1 = poly.points[i], p2 = poly.points[j];
+        const wmet = Math.hypot(p2.x - p1.x, p2.y - p1.y) * scale;
+        if (wmet < 0.3) continue;
+        const sp1 = T(p1), sp2 = T(p2);
+        const mx = (sp1.x + sp2.x) / 2, my = (sp1.y + sp2.y) / 2;
+        const dx = sp2.x - sp1.x, dy = sp2.y - sp1.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len * 16, ny = dx / len * 16;
+        const text = wmet.toFixed(2) + ' m';
+        c.fillStyle = '#fff';
+        const m = c.measureText(text);
+        c.fillRect(mx + nx - m.width / 2 - 4, my + ny - 9, m.width + 8, 18);
+        c.strokeStyle = '#000'; c.lineWidth = 0.5;
+        c.strokeRect(mx + nx - m.width / 2 - 4, my + ny - 9, m.width + 8, 18);
+        c.fillStyle = '#000';
+        c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.fillText(text, mx + nx, my + ny);
+      }
+    }
+
+    // Norte: arriba-izquierda del área de dibujo, lejos del cajetín
+    drawNorthArrow(c, pad + 80, pad + 80, 28);
+
+    // Escala gráfica: abajo-izquierda
+    const scaleY = H - leyendaH + 20;
+    drawScaleBar(c, pad + 40, scaleY, pxPerMeter);
+
+    // Leyenda panels: en otra fila debajo de la escala
+    c.font = '13px sans-serif';
+    c.textAlign = 'left'; c.textBaseline = 'middle';
+    const lx = pad + 40;
+    const ly = scaleY + 30;
+    const totalPaneles = panels.filter(p => !p.invalid).length;
+    const totalInvalid = panels.length - totalPaneles;
+    const totalKWp = (totalPaneles * getPanelPower()) / 1000;
+    c.fillStyle = '#fbbf24';
+    c.fillRect(lx, ly - 8, 16, 16);
+    c.strokeStyle = '#b45309';
+    c.strokeRect(lx, ly - 8, 16, 16);
+    c.fillStyle = '#000';
+    c.fillText(`Paneles ${getPanelW()}×${getPanelH()} m · ${getPanelPower()} W — total ${totalPaneles}` + (totalInvalid ? ` (${totalInvalid} inv.)` : '') + ` · ${totalKWp.toFixed(2)} kWp`, lx + 24, ly);
+  } else {
+    c.fillStyle = '#666';
+    c.font = '20px sans-serif';
+    c.textAlign = 'center';
+    c.fillText('Sin cubiertas dibujadas', W / 2, H / 2);
+  }
+
+  // Cajetín
+  drawCajetin(c, W - cajetinW - pad, pad, cajetinW, cajetinH, memoriaData.proyecto.nPlano || '4', '1:100', 'PLANTA DE CUBIERTA');
+  return off.toDataURL('image/png');
+}
+
+// ============================================================
+// PLANOS 1 & 2 — ESTRATEGIA NUEVA: Composición directa de tiles
+// Bypassea Leaflet y html2canvas. Usa solo matemática Web Mercator.
+// ============================================================
+
+const TILE_PROVIDERS_PLANO = {
+  satelite: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  calle: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'
+};
+
+// Convierte lat/lng a píxeles globales en proyección Web Mercator (EPSG:3857) a un zoom dado.
+// Este es el sistema que usan todos los proveedores de tiles tipo OSM/Esri/Google.
+function latLngToGlobalPx(lat, lng, zoom) {
+  const n = 256 * Math.pow(2, zoom);
+  const x = (lng + 180) / 360 * n;
+  const sinLat = Math.sin(lat * Math.PI / 180);
+  const y = (0.5 - Math.log((1 + sinLat) / (1 - sinLat)) / (4 * Math.PI)) * n;
+  return { x, y };
+}
+
+function loadImageWithCors(src) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+// Convierte píxel global (sistema XYZ tiles) → metros Web Mercator (EPSG:3857)
+function globalPxToMercatorMeters(px, py, zoom) {
+  const n = 256 * Math.pow(2, zoom);
+  return {
+    x: (px / n) * 40075016.686 - 20037508.343,
+    y: 20037508.343 - (py / n) * 40075016.686
+  };
+}
+
+// BBOX EPSG:3857 a partir del origen del plano (en pixel global) y dimensiones
+function computeBboxMercator(originPx, w, h, zoom) {
+  const tl = globalPxToMercatorMeters(originPx.x, originPx.y, zoom);
+  const br = globalPxToMercatorMeters(originPx.x + w, originPx.y + h, zoom);
+  return { minX: tl.x, minY: br.y, maxX: br.x, maxY: tl.y };
+}
+
+// Obtiene los vértices de cada polígono en lat/lng usando la fuente autoritativa:
+// `map.containerPointToLatLng`. Si no hay mapa, cae a worldToLatLng (anchor).
+function getPolygonVerticesLatLng() {
+  const out = [];
+  for (const poly of closedPolygons) {
+    const pts = [];
+    for (const p of poly.points) {
+      let ll = null;
+      if (mapLocked && map) {
+        try { ll = map.containerPointToLatLng(L.point(p.x, p.y)); } catch (e) {}
+      }
+      if (!ll && memoriaMapAnchor) {
+        ll = worldToLatLng(p.x, p.y);
+      }
+      if (ll) pts.push({ lat: ll.lat, lng: ll.lng });
+    }
+    if (pts.length >= 3) out.push(pts);
+  }
+  return out;
+}
+
+async function capturarPlanoMapaTiles(opts) {
+  const { provider, zoom, numPlano, titulo, escala } = opts;
+  const W = 1684, H = 1190;
+  const mapAreaW = W - 420 - 80;
+  const mapAreaH = H - 120;
+
+  // Fuente autoritativa de lat/lng: Leaflet directamente
+  const polys = getPolygonVerticesLatLng();
+
+  // Centro del plano = centroide de TODOS los vértices de los polígonos
+  let centerLat, centerLng;
+  if (polys.length > 0) {
+    const all = polys.flat();
+    centerLat = all.reduce((s, p) => s + p.lat, 0) / all.length;
+    centerLng = all.reduce((s, p) => s + p.lng, 0) / all.length;
+  } else if (memoriaMapAnchor) {
+    centerLat = memoriaMapAnchor.latLng.lat;
+    centerLng = memoriaMapAnchor.latLng.lng;
+  } else if (map && mapActive) {
+    const c = map.getCenter();
+    centerLat = c.lat; centerLng = c.lng;
+  } else {
+    centerLat = 40.4168; centerLng = -3.7038;
+  }
+
+  // Clamp a zoom nativo de Esri (19) solo si usamos tiles base
+  const tileZoom = opts.noBaseTiles ? zoom : Math.min(zoom, 19);
+
+  // Origen del mapa en píxeles globales
+  const centerPx = latLngToGlobalPx(centerLat, centerLng, tileZoom);
+  const originPx = { x: centerPx.x - mapAreaW / 2, y: centerPx.y - mapAreaH / 2 };
+
+  // Calcular qué tiles cargar
+  const firstTx = Math.floor(originPx.x / 256);
+  const firstTy = Math.floor(originPx.y / 256);
+  const lastTx = Math.floor((originPx.x + mapAreaW) / 256);
+  const lastTy = Math.floor((originPx.y + mapAreaH) / 256);
+  const nTilesAxis = Math.pow(2, tileZoom);
+
+  const tileCanvas = document.createElement('canvas');
+  tileCanvas.width = mapAreaW; tileCanvas.height = mapAreaH;
+  const tc = tileCanvas.getContext('2d');
+  tc.fillStyle = '#e5e7eb'; tc.fillRect(0, 0, mapAreaW, mapAreaH);
+
+  // Descargar y pintar tiles base (saltar si noBaseTiles = true)
+  if (!opts.noBaseTiles) {
+    const urlTemplate = TILE_PROVIDERS_PLANO[provider];
+    const tasks = [];
+    for (let ty = firstTy; ty <= lastTy; ty++) {
+      for (let tx = firstTx; tx <= lastTx; tx++) {
+        if (tx < 0 || ty < 0 || tx >= nTilesAxis || ty >= nTilesAxis) continue;
+        const url = urlTemplate.replace('{z}', tileZoom).replace('{x}', tx).replace('{y}', ty);
+        tasks.push(loadImageWithCors(url).then(img => {
+          if (img) {
+            const dx = tx * 256 - originPx.x;
+            const dy = ty * 256 - originPx.y;
+            tc.drawImage(img, dx, dy);
+          }
+        }));
+      }
+    }
+    await Promise.all(tasks);
+  } else {
+    // Fondo blanco cuando no hay tiles base
+    tc.fillStyle = '#fff';
+    tc.fillRect(0, 0, mapAreaW, mapAreaH);
+  }
+
+  // Overlay WMS opcional (ej: Catastro) - una sola petición con el BBOX exacto
+  if (opts.wmsOverlay) {
+    const bbox = computeBboxMercator(originPx, mapAreaW, mapAreaH, tileZoom);
+    const bboxStr = `${bbox.minX},${bbox.minY},${bbox.maxX},${bbox.maxY}`;
+    const url = opts.wmsOverlay
+      .replace('{bbox}', bboxStr)
+      .replace('{w}', mapAreaW)
+      .replace('{h}', mapAreaH);
+    const wmsImg = await loadImageWithCors(url);
+    if (wmsImg) tc.drawImage(wmsImg, 0, 0);
+  }
+
+  // Pintar polígonos usando lat/lng → píxeles globales → relativos al origen
+  // (skipable para planos donde el polígono taparía la info importante, ej: catastral)
+  if (opts.drawPolygons !== false) {
+    for (const pts of polys) {
+      tc.beginPath();
+      pts.forEach((p, i) => {
+        const pg = latLngToGlobalPx(p.lat, p.lng, tileZoom);
+        const px = pg.x - originPx.x;
+        const py = pg.y - originPx.y;
+        if (i === 0) tc.moveTo(px, py);
+        else tc.lineTo(px, py);
+      });
+      tc.closePath();
+      tc.fillStyle = 'rgba(59, 130, 246, 0.25)';
+      tc.strokeStyle = '#1d4ed8';
+      tc.lineWidth = 3;
+      tc.fill(); tc.stroke();
+    }
+  }
+
+  // Punto rojo en el centroide
+  const cPg = latLngToGlobalPx(centerLat, centerLng, tileZoom);
+  const cPx = cPg.x - originPx.x, cPy = cPg.y - originPx.y;
+  tc.fillStyle = '#dc2626';
+  tc.strokeStyle = '#fff'; tc.lineWidth = 2;
+  tc.beginPath(); tc.arc(cPx, cPy, 10, 0, Math.PI * 2); tc.fill(); tc.stroke();
+
+  // Componer en A3 final con cajetín
+  const off = document.createElement('canvas');
+  off.width = W; off.height = H;
+  const c = off.getContext('2d');
+  c.fillStyle = '#fff'; c.fillRect(0, 0, W, H);
+  c.drawImage(tileCanvas, 40, 60);
+  c.strokeStyle = '#000'; c.lineWidth = 1;
+  c.strokeRect(40, 60, mapAreaW, mapAreaH);
+  c.fillStyle = '#000';
+  c.font = 'bold 22px sans-serif';
+  c.textAlign = 'left'; c.textBaseline = 'middle';
+  c.fillText(titulo, 40, 30);
+  drawNorthArrow(c, 40 + mapAreaW - 50, 60 + 50, 22);
+  drawCajetin(c, 40 + mapAreaW + 20, 60, 340, 320, numPlano, escala, titulo.toUpperCase());
+  return off.toDataURL('image/png');
+}
+
+// OLD implementation kept for fallback (not used anymore)
+async function capturarPlanoMapa(opts) {
+  const { provider, zoom, includeCatastro, numPlano, titulo, escala } = opts;
+  const W = 1684, H = 1190;
+  const mapW = W - 420 - 80, mapH = H - 120;
+
+  const container = document.createElement('div');
+  container.style.cssText = `position: fixed; top: -99999px; left: -99999px; width: ${mapW}px; height: ${mapH}px; background: #fff;`;
+  document.body.appendChild(container);
+
+  // Centro: centroide del dibujo proyectado vía anchor inmutable (no depende del estado Leaflet actual)
+  let center = null;
+  if (memoriaMapAnchor && closedPolygons.length > 0) {
+    let cx = 0, cy = 0, n = 0;
+    for (const poly of closedPolygons) {
+      for (const p of poly.points) { cx += p.x; cy += p.y; n++; }
+    }
+    if (n > 0) {
+      cx /= n; cy /= n;
+      center = worldToLatLng(cx, cy);
+    }
+  }
+  if (!center && memoriaMapAnchor) {
+    center = L.latLng(memoriaMapAnchor.latLng.lat, memoriaMapAnchor.latLng.lng);
+  }
+  if (!center) {
+    if (map && mapActive) center = map.getCenter();
+    else center = L.latLng(40.4168, -3.7038); // Madrid fallback
+  }
+
+  const tempMap = L.map(container, { zoomControl: false, attributionControl: false, fadeAnimation: false, zoomAnimation: false });
+
+  const layers = [];
+  if (provider === 'osm') {
+    // Esri World Street Map (clean street-style, CORS-enabled)
+    layers.push(L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { crossOrigin: true, maxNativeZoom: 19, maxZoom: 22, attribution: 'Esri' }));
+  } else {
+    layers.push(L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { crossOrigin: true, maxNativeZoom: 19, maxZoom: 22 }));
+  }
+  if (includeCatastro) {
+    layers.push(L.tileLayer.wms('https://ovc.catastro.meh.es/Cartografia/WMS/ServidorWMS.aspx', {
+      layers: 'Catastro', format: 'image/png', transparent: true, crossOrigin: true
+    }));
+  }
+  for (const l of layers) l.addTo(tempMap);
+  tempMap.setView(center, zoom);
+
+  // Wait tiles
+  await new Promise(resolve => {
+    let pending = layers.length;
+    const done = () => { if (--pending <= 0) resolve(); };
+    for (const l of layers) l.on('load', done);
+    setTimeout(resolve, 4000);
+  });
+  await new Promise(r => setTimeout(r, 400));
+
+  // Overlay cubiertas usando anchor inmutable (world→latLng consistente con el dibujo)
+  if (memoriaMapAnchor && closedPolygons.length > 0) {
+    const features = [];
+    for (const poly of closedPolygons) {
+      const coords = [];
+      for (const p of poly.points) {
+        const ll = worldToLatLng(p.x, p.y);
+        if (ll) coords.push([ll.lng, ll.lat]);
+      }
+      if (coords.length >= 3) {
+        coords.push(coords[0]);
+        features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [coords] } });
+      }
+    }
+    if (features.length > 0) {
+      L.geoJSON({ type: 'FeatureCollection', features }, {
+        style: { color: '#1d4ed8', weight: 3, fillColor: '#3b82f6', fillOpacity: 0.25 }
+      }).addTo(tempMap);
+    }
+  }
+
+  // Marker
+  L.circleMarker(center, { radius: 8, color: '#dc2626', fillColor: '#dc2626', fillOpacity: 0.9, weight: 2 }).addTo(tempMap);
+
+  // Capture
+  let dataURL;
+  try {
+    const canv = await html2canvas(container, { useCORS: true, allowTaint: false, logging: false, width: mapW, height: mapH, backgroundColor: '#ffffff' });
+    // Compose into final A3 canvas
+    const off = document.createElement('canvas');
+    off.width = W; off.height = H;
+    const c = off.getContext('2d');
+    c.fillStyle = '#fff'; c.fillRect(0, 0, W, H);
+    c.drawImage(canv, 40, 60);
+    c.strokeStyle = '#000'; c.lineWidth = 1;
+    c.strokeRect(40, 60, mapW, mapH);
+    // Título arriba
+    c.fillStyle = '#000';
+    c.font = 'bold 22px sans-serif';
+    c.textAlign = 'left'; c.textBaseline = 'middle';
+    c.fillText(titulo, 40, 30);
+    // Norte en esquina mapa
+    drawNorthArrow(c, 40 + mapW - 50, 60 + 50, 22);
+    // Cajetín
+    drawCajetin(c, 40 + mapW + 20, 60, 340, 320, numPlano, escala, titulo.toUpperCase());
+    dataURL = off.toDataURL('image/png');
+  } catch (e) {
+    console.error('Error capturando mapa', e);
+    dataURL = null;
+  } finally {
+    try { tempMap.remove(); } catch (e) {}
+    try { container.remove(); } catch (e) {}
+  }
+  return dataURL;
+}
+
+async function capturarPlano1() {
+  return capturarPlanoMapaTiles({ provider: 'calle', zoom: 15, numPlano: 1, titulo: 'Situación', escala: '1:10.000' });
+}
+async function capturarPlano2() {
+  return capturarPlanoMapaTiles({ provider: 'satelite', zoom: 19, numPlano: 2, titulo: 'Emplazamiento', escala: '1:500' });
+}
+async function capturarPlano3() {
+  // Catastro puro: sin satélite, sin polígono de placas encima — solo la parcela + marker.
+  const wms = 'https://ovc.catastro.meh.es/Cartografia/WMS/ServidorWMS.aspx'
+    + '?service=WMS&version=1.1.1&request=GetMap'
+    + '&layers=Catastro&styles=&srs=EPSG:3857'
+    + '&bbox={bbox}&width={w}&height={h}'
+    + '&format=image/png&transparent=false';
+  return capturarPlanoMapaTiles({
+    provider: 'satelite',
+    zoom: 20,
+    numPlano: 3,
+    titulo: 'Emplazamiento catastral',
+    escala: '1:500',
+    wmsOverlay: wms,
+    noBaseTiles: true,
+    drawPolygons: false     // no pintar silueta de las placas sobre la parcela
+  });
+}
+
+// --- Plano 3: Unifilar SVG ---
+function buildUnifilarSVG() {
+  const m = memoriaData;
+  const W = 1684, H = 1190; // A3 landscape
+  const ins = m.instalacion;
+  const svg = [];
+  svg.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="background:#fff;font-family:sans-serif;">`);
+  svg.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="#fff"/>`);
+
+  // Título
+  svg.push(`<text x="60" y="40" font-size="24" font-weight="bold">Esquema unifilar</text>`);
+  svg.push(`<text x="60" y="65" font-size="14" fill="#666">${m.proyecto.titulo || 'Instalación FV autoconsumo'} · ${ins.nModulos} módulos ${ins.pModuloWp}W · Inversor ${ins.inversorPnW}W</text>`);
+
+  // Layout: left-to-right chain
+  const cy = 420;
+  const panelW = 120, panelH = 70, gapX = 40;
+  let x = 80;
+
+  // Strings de módulos
+  const nStr = Math.max(1, ins.nStrings | 0);
+  const modsPerStr = ins.modulosPorString || (ins.nModulos > 0 ? Math.ceil(ins.nModulos / nStr) : 0);
+  for (let s = 0; s < nStr; s++) {
+    const sy = cy + (s - (nStr - 1) / 2) * 200;
+    svg.push(`<rect x="${x}" y="${sy - panelH/2}" width="${panelW}" height="${panelH}" fill="#fbbf24" stroke="#000" stroke-width="2"/>`);
+    svg.push(`<text x="${x + panelW/2}" y="${sy}" text-anchor="middle" dominant-baseline="middle" font-size="12" font-weight="bold">String ${s+1}</text>`);
+    svg.push(`<text x="${x + panelW/2}" y="${sy + panelH/2 + 18}" text-anchor="middle" font-size="11">${modsPerStr}× ${ins.pModuloWp}W</text>`);
+    // Cable a stringbox
+    svg.push(`<line x1="${x + panelW}" y1="${sy}" x2="${x + panelW + gapX}" y2="${sy}" stroke="#000" stroke-width="2"/>`);
+  }
+  x += panelW + gapX;
+
+  // String box (fusibles DC + SPD)
+  const sbX = x, sbY = cy - 60, sbW = 90, sbH = 120;
+  svg.push(`<rect x="${sbX}" y="${sbY}" width="${sbW}" height="${sbH}" fill="#fff" stroke="#000" stroke-width="2"/>`);
+  svg.push(`<text x="${sbX + sbW/2}" y="${sbY - 8}" text-anchor="middle" font-size="11" font-weight="bold">String-box DC</text>`);
+  // Fusibles
+  svg.push(`<circle cx="${sbX + 25}" cy="${sbY + 35}" r="8" fill="#fff" stroke="#000" stroke-width="1.5"/>`);
+  svg.push(`<text x="${sbX + 25}" y="${sbY + 55}" text-anchor="middle" font-size="9">F ${ins.fusibleDC_A}A</text>`);
+  // SPD
+  if (ins.spdDC) {
+    svg.push(`<rect x="${sbX + 55}" y="${sbY + 25}" width="22" height="22" fill="#fff" stroke="#000"/>`);
+    svg.push(`<text x="${sbX + 66}" y="${sbY + 40}" text-anchor="middle" font-size="9">SPD</text>`);
+  }
+  // cable a inversor
+  svg.push(`<line x1="${sbX + sbW}" y1="${cy}" x2="${sbX + sbW + gapX}" y2="${cy}" stroke="#000" stroke-width="2"/>`);
+  x = sbX + sbW + gapX;
+
+  // Inversor
+  const invX = x, invY = cy - 60, invW = 130, invH = 120;
+  svg.push(`<rect x="${invX}" y="${invY}" width="${invW}" height="${invH}" fill="#fff" stroke="#000" stroke-width="2.5"/>`);
+  svg.push(`<text x="${invX + invW/2}" y="${invY - 8}" text-anchor="middle" font-size="11" font-weight="bold">INVERSOR</text>`);
+  svg.push(`<text x="${invX + invW/2}" y="${invY + 20}" text-anchor="middle" font-size="10">${(ins.inversorModelo || 'Modelo').substring(0,20)}</text>`);
+  svg.push(`<text x="${invX + invW/2}" y="${invY + 38}" text-anchor="middle" font-size="10">${ins.inversorPnW}W · ${ins.inversorTipo}</text>`);
+  // DC-AC symbol
+  svg.push(`<text x="${invX + invW/2}" y="${invY + 65}" text-anchor="middle" font-size="16">⎓ / ∼</text>`);
+  svg.push(`<text x="${invX + 25}" y="${invY + invH + 15}" text-anchor="middle" font-size="9">DC</text>`);
+  svg.push(`<text x="${invX + invW - 25}" y="${invY + invH + 15}" text-anchor="middle" font-size="9">AC</text>`);
+  svg.push(`<line x1="${invX + invW}" y1="${cy}" x2="${invX + invW + gapX}" y2="${cy}" stroke="#000" stroke-width="2"/>`);
+  x = invX + invW + gapX;
+
+  // AC protecciones (magneto + diferencial + SPD)
+  const acX = x, acY = cy - 80, acW = 140, acH = 160;
+  svg.push(`<rect x="${acX}" y="${acY}" width="${acW}" height="${acH}" fill="#fff" stroke="#000" stroke-width="2" stroke-dasharray="6 3"/>`);
+  svg.push(`<text x="${acX + acW/2}" y="${acY - 8}" text-anchor="middle" font-size="11" font-weight="bold">Cuadro AC</text>`);
+  // Magneto
+  svg.push(`<rect x="${acX + 20}" y="${acY + 20}" width="28" height="28" fill="#fff" stroke="#000"/>`);
+  svg.push(`<path d="M ${acX + 24} ${acY + 42} L ${acX + 34} ${acY + 26} L ${acX + 44} ${acY + 42}" fill="none" stroke="#000" stroke-width="1.5"/>`);
+  svg.push(`<text x="${acX + 34}" y="${acY + 62}" text-anchor="middle" font-size="9">Mag ${ins.magneto_A}A</text>`);
+  // Diferencial
+  svg.push(`<rect x="${acX + 70}" y="${acY + 20}" width="28" height="28" fill="#fff" stroke="#000"/>`);
+  svg.push(`<text x="${acX + 84}" y="${acY + 38}" text-anchor="middle" font-size="13" font-weight="bold">Δ</text>`);
+  svg.push(`<text x="${acX + 84}" y="${acY + 62}" text-anchor="middle" font-size="9">${ins.diferencial_mA}mA</text>`);
+  // SPD AC
+  if (ins.spdAC) {
+    svg.push(`<rect x="${acX + 45}" y="${acY + 90}" width="50" height="30" fill="#fff" stroke="#000"/>`);
+    svg.push(`<text x="${acX + 70}" y="${acY + 108}" text-anchor="middle" font-size="11" font-weight="bold">SPD AC</text>`);
+  }
+  svg.push(`<line x1="${acX + acW}" y1="${cy}" x2="${acX + acW + gapX}" y2="${cy}" stroke="#000" stroke-width="2"/>`);
+  x = acX + acW + gapX;
+
+  // CGMP
+  const cgX = x, cgY = cy - 40, cgW = 80, cgH = 80;
+  svg.push(`<rect x="${cgX}" y="${cgY}" width="${cgW}" height="${cgH}" fill="#fff" stroke="#000" stroke-width="2"/>`);
+  svg.push(`<text x="${cgX + cgW/2}" y="${cgY + cgH/2}" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="bold">CGMP</text>`);
+  svg.push(`<line x1="${cgX + cgW}" y1="${cy}" x2="${cgX + cgW + gapX}" y2="${cy}" stroke="#000" stroke-width="2"/>`);
+  x = cgX + cgW + gapX;
+
+  // Contador bidireccional
+  const ctX = x, ctY = cy - 40, ctW = 90, ctH = 80;
+  svg.push(`<circle cx="${ctX + ctW/2}" cy="${ctY + ctH/2}" r="35" fill="#fff" stroke="#000" stroke-width="2"/>`);
+  svg.push(`<text x="${ctX + ctW/2}" y="${ctY + ctH/2 - 6}" text-anchor="middle" font-size="11" font-weight="bold">kWh</text>`);
+  svg.push(`<text x="${ctX + ctW/2}" y="${ctY + ctH/2 + 10}" text-anchor="middle" font-size="9">${ins.contadorBidireccional ? 'BIDIR' : 'UNIDIR'}</text>`);
+  svg.push(`<line x1="${ctX + ctW}" y1="${cy}" x2="${ctX + ctW + gapX}" y2="${cy}" stroke="#000" stroke-width="2"/>`);
+  x = ctX + ctW + gapX;
+
+  // Red
+  svg.push(`<polyline points="${x},${cy-15} ${x+10},${cy-5} ${x},${cy+5} ${x+10},${cy+15} ${x},${cy+15}" fill="none" stroke="#000" stroke-width="2"/>`);
+  svg.push(`<text x="${x + 20}" y="${cy + 6}" font-size="14" font-weight="bold">RED</text>`);
+
+  // Tierra común
+  const tY = cy + 230;
+  svg.push(`<line x1="${sbX + sbW/2}" y1="${cy + 60}" x2="${sbX + sbW/2}" y2="${tY}" stroke="#000" stroke-width="1"/>`);
+  svg.push(`<line x1="${acX + acW/2}" y1="${cy + 80}" x2="${acX + acW/2}" y2="${tY}" stroke="#000" stroke-width="1"/>`);
+  svg.push(`<line x1="${sbX + sbW/2}" y1="${tY}" x2="${acX + acW/2}" y2="${tY}" stroke="#000" stroke-width="1"/>`);
+  const tierraX = (sbX + sbW/2 + acX + acW/2) / 2;
+  svg.push(`<line x1="${tierraX - 18}" y1="${tY + 8}" x2="${tierraX + 18}" y2="${tY + 8}" stroke="#000" stroke-width="2.5"/>`);
+  svg.push(`<line x1="${tierraX - 12}" y1="${tY + 14}" x2="${tierraX + 12}" y2="${tY + 14}" stroke="#000" stroke-width="2"/>`);
+  svg.push(`<line x1="${tierraX - 6}" y1="${tY + 20}" x2="${tierraX + 6}" y2="${tY + 20}" stroke="#000" stroke-width="1.5"/>`);
+  svg.push(`<text x="${tierraX}" y="${tY + 38}" text-anchor="middle" font-size="10">Tierra</text>`);
+
+  // Cajetín
+  svg.push(embedCajetinSVG(W - 380 - 40, 60, 380, 320, memoriaData.proyecto.nPlano || '3', '—', 'ESQUEMA UNIFILAR'));
+
+  svg.push(`</svg>`);
+  return svg.join('');
+}
+
+function embedCajetinSVG(x, y, w, h, numPlano, escalaTxt, tituloPlano) {
+  const m = memoriaData;
+  const rows = [
+    ['Proyecto', m.proyecto.titulo || '-'],
+    ['Promotor', m.promotor.nombre || '-'],
+    ['Obra', m.obra.direccion || '-'],
+    ['Ref. catastral', m.obra.refCatastral || '-'],
+    ['Municipio', m.obra.municipio || '-'],
+    ['Instalador', m.instalador.empresa || '-'],
+    ['Nº IBTE', m.instalador.nIBTE || '-'],
+    ['Técnico', m.instalador.tecnico || '-'],
+    ['Fecha', m.proyecto.fecha || '-'],
+    ['Escala', escalaTxt],
+    ['Plano nº', String(numPlano)],
+    ['Título', tituloPlano]
+  ];
+  const rowH = h / rows.length;
+  const s = [];
+  s.push(`<g><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff" stroke="#000" stroke-width="1.5"/>`);
+  for (let i = 0; i < rows.length; i++) {
+    const ry = y + i * rowH;
+    s.push(`<line x1="${x}" y1="${ry + rowH}" x2="${x + w}" y2="${ry + rowH}" stroke="#bbb" stroke-width="0.5"/>`);
+    s.push(`<line x1="${x + w * 0.35}" y1="${ry}" x2="${x + w * 0.35}" y2="${ry + rowH}" stroke="#bbb" stroke-width="0.5"/>`);
+    s.push(`<text x="${x + 6}" y="${ry + rowH/2 + 4}" font-size="10" font-weight="bold" fill="#374151">${esc(rows[i][0])}</text>`);
+    s.push(`<text x="${x + w * 0.35 + 6}" y="${ry + rowH/2 + 4}" font-size="10" fill="#000">${esc(String(rows[i][1]).substring(0, 45))}</text>`);
+  }
+  s.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="#000" stroke-width="1.5"/></g>`);
+  return s.join('');
+}
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+
+// --- Plano 8: Alzado ---
+function buildAlzadoSVG() {
+  const m = memoriaData;
+  const W = 1684, H = 1190;
+  const pendDeg = m.cubierta.pendienteDeg || 0;
+  const pendRad = pendDeg * Math.PI / 180;
+  const alturaCm = m.cubierta.alturaCantoPanel_cm || 8;
+  const panelLargoM = getPanelW();
+
+  const svg = [];
+  svg.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="background:#fff;font-family:sans-serif;">`);
+  svg.push(`<rect width="${W}" height="${H}" fill="#fff"/>`);
+
+  svg.push(`<text x="60" y="40" font-size="24" font-weight="bold">Alzado / Sección</text>`);
+  svg.push(`<text x="60" y="65" font-size="13" fill="#666">Panel sobre cubierta · pendiente ${pendDeg}° · canto ${alturaCm} cm · material: ${m.cubierta.material}</text>`);
+
+  // Área de dibujo
+  const drawX = 120, drawY = 200, drawW = 900, drawH = 700;
+  svg.push(`<rect x="${drawX}" y="${drawY}" width="${drawW}" height="${drawH}" fill="#f8fafc" stroke="#cbd5e1"/>`);
+
+  // Escala: 1:50 → 1m = 20px @ 1000dpi but we use pantalla
+  const mPerPxDrawn = 0.02; // ≈ 1m = 50px
+  const pxPerM = 1 / mPerPxDrawn;
+
+  // Centro del área de dibujo
+  const cx = drawX + drawW / 2;
+  const cy = drawY + drawH * 0.65;
+
+  // Línea horizontal del suelo
+  svg.push(`<line x1="${drawX + 40}" y1="${cy}" x2="${drawX + drawW - 40}" y2="${cy}" stroke="#8b5cf6" stroke-width="2" stroke-dasharray="4 3"/>`);
+  svg.push(`<text x="${drawX + 50}" y="${cy + 20}" font-size="11" fill="#8b5cf6">Horizontal</text>`);
+
+  // Línea de cubierta (desde cx, cy, subiendo con pendiente)
+  const roofLengthM = 5; // ambos lados
+  const roofPxLen = roofLengthM * pxPerM;
+  const leftX = cx - roofPxLen;
+  const leftY = cy + Math.tan(pendRad) * roofPxLen;
+  const rightX = cx + roofPxLen;
+  const rightY = cy - Math.tan(pendRad) * roofPxLen;
+  svg.push(`<line x1="${leftX}" y1="${leftY}" x2="${rightX}" y2="${rightY}" stroke="#8b4513" stroke-width="4"/>`);
+  svg.push(`<line x1="${leftX}" y1="${leftY + 4}" x2="${rightX}" y2="${rightY + 4}" stroke="#92400e" stroke-width="6" opacity="0.4"/>`);
+  svg.push(`<text x="${leftX - 10}" y="${leftY + 30}" font-size="12" font-weight="bold" text-anchor="end">Cubierta (${m.cubierta.material})</text>`);
+
+  // Ángulo de pendiente arc
+  const arcR = 60;
+  svg.push(`<path d="M ${cx + arcR} ${cy} A ${arcR} ${arcR} 0 0 0 ${cx + Math.cos(pendRad) * arcR} ${cy - Math.sin(pendRad) * arcR}" fill="none" stroke="#000" stroke-width="1"/>`);
+  svg.push(`<text x="${cx + arcR + 10}" y="${cy - 5}" font-size="13" font-weight="bold">${pendDeg}°</text>`);
+
+  // Panel sobre cubierta (perpendicular a cubierta, elevado alturaCm)
+  const panelPxLen = panelLargoM * pxPerM;
+  const panelPxThick = 4 * pxPerM / 100; // 4cm espesor
+  const alturaPx = (alturaCm / 100) * pxPerM;
+  // Normal a la cubierta apuntando hacia arriba/izquierda
+  const nx = -Math.sin(pendRad), ny = -Math.cos(pendRad);
+  // Origen del panel: cerca del centro, sobre la cubierta
+  const pStartX = cx - Math.cos(pendRad) * panelPxLen / 2;
+  const pStartY = cy + Math.sin(pendRad) * panelPxLen / 2;
+  const pEndX = cx + Math.cos(pendRad) * panelPxLen / 2;
+  const pEndY = cy - Math.sin(pendRad) * panelPxLen / 2;
+  // Moverlos alturaPx en dirección normal
+  const p1x = pStartX + nx * alturaPx, p1y = pStartY + ny * alturaPx;
+  const p2x = pEndX + nx * alturaPx, p2y = pEndY + ny * alturaPx;
+  const p3x = p2x + nx * panelPxThick, p3y = p2y + ny * panelPxThick;
+  const p4x = p1x + nx * panelPxThick, p4y = p1y + ny * panelPxThick;
+  svg.push(`<polygon points="${p1x},${p1y} ${p2x},${p2y} ${p3x},${p3y} ${p4x},${p4y}" fill="#fbbf24" stroke="#b45309" stroke-width="1.5"/>`);
+  svg.push(`<text x="${(p1x + p2x) / 2}" y="${(p1y + p2y) / 2 - 10}" text-anchor="middle" font-size="11" font-weight="bold" fill="#000">PANEL ${panelLargoM.toFixed(2)}×${getPanelH().toFixed(2)}m</text>`);
+
+  // Cotas: altura canto
+  const cotaX = pEndX + Math.cos(pendRad) * 30;
+  const cotaY1 = pEndY - Math.sin(pendRad) * 30;
+  const cotaY2 = p2y + (nx * 30) * 0.3;
+  svg.push(`<line x1="${pEndX}" y1="${pEndY}" x2="${p2x}" y2="${p2y}" stroke="#000" stroke-width="0.7" stroke-dasharray="2 2"/>`);
+  svg.push(`<circle cx="${pEndX}" cy="${pEndY}" r="3" fill="#000"/>`);
+  svg.push(`<circle cx="${p2x}" cy="${p2y}" r="3" fill="#000"/>`);
+  svg.push(`<text x="${(pEndX + p2x) / 2 + 12}" y="${(pEndY + p2y) / 2}" font-size="11" font-weight="bold">${alturaCm} cm</text>`);
+
+  // Cota longitud panel
+  const cLabelX = (p1x + p2x) / 2;
+  const cLabelY = (p1y + p2y) / 2 + 30;
+  svg.push(`<text x="${cLabelX}" y="${cLabelY}" text-anchor="middle" font-size="11">${(panelLargoM*100).toFixed(0)} cm</text>`);
+
+  // Escala indicada
+  svg.push(`<text x="${drawX + drawW - 100}" y="${drawY + drawH - 20}" text-anchor="end" font-size="12" font-weight="bold">Escala 1:50</text>`);
+
+  // Cajetín
+  svg.push(embedCajetinSVG(W - 380 - 40, 60, 380, 320, memoriaData.proyecto.nPlano || '8', '1:50', 'ALZADO / SECCIÓN'));
+
+  svg.push('</svg>');
+  return svg.join('');
+}
+
+// --- Preview overlay ---
+let previewCurrentIndex = 0;
+let previewCache = {}; // id -> dataURL/SVG string
+
+async function renderPreviewAt(idx) {
+  previewCurrentIndex = Math.max(0, Math.min(PLANO_LIST.length - 1, idx));
+  const plano = PLANO_LIST[previewCurrentIndex];
+  document.getElementById('previewTitle').textContent = `Plano ${plano.id} · ${plano.nombre}`;
+  const container = document.getElementById('previewContainer');
+  container.innerHTML = '<div class="loading">Generando…</div>';
+  try {
+    let content;
+    switch (plano.type) {
+      case 'situacion':     content = previewCache.sit || (previewCache.sit = await capturarPlano1()); break;
+      case 'emplazamiento': content = previewCache.emp || (previewCache.emp = await capturarPlano2()); break;
+      case 'catastral':     content = previewCache.cat || (previewCache.cat = await capturarPlano3()); break;
+      case 'unifilar':      content = buildUnifilarSVG(); break;
+      case 'planta':        content = await capturarPlano4(); break;
+      case 'alzado':        content = buildAlzadoSVG(); break;
+    }
+    container.innerHTML = '';
+    if (typeof content === 'string' && content.startsWith('<svg')) {
+      container.innerHTML = content;
+    } else if (content) {
+      const img = new Image();
+      img.src = content;
+      container.appendChild(img);
+    } else {
+      container.innerHTML = '<div class="loading">Error generando plano</div>';
+    }
+  } catch (e) {
+    container.innerHTML = `<div class="loading">Error: ${e.message}</div>`;
+  }
+}
+
+async function openPreview() {
+  readMemoriaFromUI();
+  autofillMemoriaIfEmpty();
+  previewCache = {};
+  document.getElementById('memoriaOverlay').classList.add('visible');
+  await renderPreviewAt(0);
+}
+function closePreview() {
+  document.getElementById('memoriaOverlay').classList.remove('visible');
+}
+function autofillMemoriaIfEmpty() {
+  // Rellena solo campos sin valor, sin avisar
+  const validN = panels.filter(p => !p.invalid).length;
+  if (!memoriaData.instalacion.nModulos && validN > 0) memoriaData.instalacion.nModulos = validN;
+  if (!memoriaData.instalacion.pModuloWp) memoriaData.instalacion.pModuloWp = getPanelPower();
+  if (!memoriaData.proyecto.fecha) memoriaData.proyecto.fecha = new Date().toISOString().slice(0, 10);
+  applyMemoriaToUI();
+  saveMemoriaToStorage();
+}
+
+// --- PDF ---
+function svgToPngDataURL(svgString, width, height) {
+  return new Promise((resolve, reject) => {
+    const blob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = width; c.height = height;
+      const ctx2 = c.getContext('2d');
+      ctx2.fillStyle = '#fff'; ctx2.fillRect(0, 0, width, height);
+      ctx2.drawImage(img, 0, 0, width, height);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL('image/png'));
+    };
+    img.onerror = (e) => { URL.revokeObjectURL(url); reject(e); };
+    img.src = url;
+  });
+}
+
+async function generarPDF() {
+  if (!window.jspdf) { alert('jsPDF no cargado'); return; }
+  readMemoriaFromUI();
+  autofillMemoriaIfEmpty();
+  document.getElementById('loader').style.display = 'block';
+  document.getElementById('loader').textContent = 'Generando PDF…';
+  await new Promise(r => setTimeout(r, 50));
+  try {
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a3' });
+    const pageW = 420, pageH = 297;
+    const W = 1684, H = 1190;
+    const addPage = (isFirst) => { if (!isFirst) pdf.addPage(); };
+    let first = true;
+
+    // Plano 1 · Situación
+    try {
+      document.getElementById('loader').textContent = 'Plano 1/6: Situación…';
+      const d = await capturarPlano1();
+      if (d) { addPage(first); first = false; pdf.addImage(d, 'PNG', 0, 0, pageW, pageH); }
+    } catch (e) { console.error('P1', e); }
+
+    // Plano 2 · Emplazamiento
+    try {
+      document.getElementById('loader').textContent = 'Plano 2/6: Emplazamiento…';
+      const d = await capturarPlano2();
+      if (d) { addPage(first); first = false; pdf.addImage(d, 'PNG', 0, 0, pageW, pageH); }
+    } catch (e) { console.error('P2', e); }
+
+    // Plano 3 · Catastral (satélite + WMS Catastro)
+    try {
+      document.getElementById('loader').textContent = 'Plano 3/6: Catastral…';
+      const d = await capturarPlano3();
+      if (d) { addPage(first); first = false; pdf.addImage(d, 'PNG', 0, 0, pageW, pageH); }
+    } catch (e) { console.error('P3', e); }
+
+    // Plano 4 · Unifilar (SVG → PNG)
+    try {
+      document.getElementById('loader').textContent = 'Plano 4/6: Unifilar…';
+      const svg3 = buildUnifilarSVG();
+      const d = await svgToPngDataURL(svg3, W, H);
+      addPage(first); first = false; pdf.addImage(d, 'PNG', 0, 0, pageW, pageH);
+    } catch (e) { console.error('P4 unifilar', e); }
+
+    // Plano 5 · Planta de cubierta
+    try {
+      document.getElementById('loader').textContent = 'Plano 5/6: Planta cubierta…';
+      const d = await capturarPlano4();
+      if (d) { addPage(first); first = false; pdf.addImage(d, 'PNG', 0, 0, pageW, pageH); }
+    } catch (e) { console.error('P5 planta', e); }
+
+    // Plano 8 · Alzado
+    try {
+      document.getElementById('loader').textContent = 'Plano 6/6: Alzado…';
+      const svg8 = buildAlzadoSVG();
+      const d = await svgToPngDataURL(svg8, W, H);
+      addPage(first); first = false; pdf.addImage(d, 'PNG', 0, 0, pageW, pageH);
+    } catch (e) { console.error('P8 alzado', e); }
+
+    const nombre = (memoriaData.proyecto.titulo || 'instalacion').replace(/[^a-z0-9]/gi, '_').substring(0, 40);
+    pdf.save(`Planos_${nombre || 'FV'}.pdf`);
+    showHint('✓ PDF descargado');
+  } catch (e) {
+    alert('Error generando PDF: ' + e.message);
+  } finally {
+    document.getElementById('loader').style.display = 'none';
+    document.getElementById('loader').textContent = 'Calculando óptimo...';
+  }
+}
+
+// --- Bindings ---
+document.getElementById('btnPreviewPlanos').addEventListener('click', openPreview);
+document.getElementById('btnExportPDF').addEventListener('click', generarPDF);
+document.getElementById('btnAutofillMem').addEventListener('click', autofillMemoria);
+document.getElementById('btnPreviewClose').addEventListener('click', closePreview);
+document.getElementById('btnPreviewPrev').addEventListener('click', () => renderPreviewAt(previewCurrentIndex - 1));
+document.getElementById('btnPreviewNext').addEventListener('click', () => renderPreviewAt(previewCurrentIndex + 1));
+document.getElementById('btnPreviewExport').addEventListener('click', generarPDF);
+
+// ============================================================
+// INIT
+// ============================================================
+resizeCanvas();
+updateScaleDisplay();
+updateStatusText();
+drawCompassWidget();
+setTool('select');
+
+loadMemoriaFromStorage();
+applyMemoriaToUI();
+bindMemoriaInputs();
+</script>
+
+</body>
+</html>
